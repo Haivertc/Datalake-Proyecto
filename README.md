@@ -16,39 +16,46 @@ a S3 y las consulta con DuckDB.
 
 ## Flujo
 
+Tal como lo define la sección 2 de la guía ([docs/guia_datalake.pdf](docs/guia_datalake.pdf)):
+
 ```text
- Módulos (una línea por petición)                         Este repo
- ┌───────────┐  stdout: "DLK {json}"
- │ gateway   │  LOG_DIR: <svc>-<inst>-AAAAMMDD-HH.jsonl
- │ auth      │ ───────────────┐
- │ estudiantes│               │
- │ materias  │               ▼
- │ inscripc. │        <root>/raw/*.jsonl[.gz]   (temporal, nunca se sube)
- └───────────┘               │
-                             │  collector.py
-                             │   · ignora ruido (morgan, Spring) y OPTIONS
-                             │   · valida tipos ──────────────► <root>/quarantine/ (línea + motivo)
-                             │   · route = path con :id
-                             │   · request_body según redaction_policy.json
-                             │   · user_id ──► user_hash = sha256(sal + id)[:16]
-                             ▼
-     <root>/lake/year=AAAA/month=MM/day=DD/service=<svc>/part-<uuid>.parquet
-                             │                     │
-            compact.py       │                     │  RAW procesado: se borra
- (días anteriores a --today) │                     │  (o va a <root>/processed/ con --keep-processed)
-                             ▼
-     .../service=<svc>/part-compact-<hash>.parquet
-                             │
-            ┌────────────────┼──────────────────┐
-            ▼                ▼                  ▼
-       report.py        queries.py          upload.py
-   (archivos, filas,   (DuckDB q1..q9,   (solo lake/ ──► s3://bucket/[prefijo/]year=...)
-     tamaños)          --trace, --export)     --prune borra lo que compact reemplazó
+Módulos (Gateway, Estudiantes, Materias, Inscripciones, Auth)
+   │  middleware: una línea JSON por petición
+   ▼
+raw/*.jsonl        (temporal: trae cuerpos sin limpiar; NUNCA se sube)
+   │  collector.py: valida, limpia y escribe Parquet
+   ▼
+lake/year=2026/month=11/day=20/service=gateway/part-*.parquet
+   │  compact.py (une archivos pequeños) · upload.py
+   ▼
+Bucket "logs-datalake" en su nube  ──►  consultas
 ```
 
-> La guía del profesor no estaba disponible al escribir esto: el diagrama se
-> armó a partir del enunciado. Si la guía trae uno distinto, conviene
-> reemplazarlo.
+Estructura final en el bucket:
+
+```text
+logs-datalake/year=2026/month=11/day=20/service=inscripciones/part-compact-a1b2c3.parquet
+```
+
+Por qué así: una consulta de "ayer" solo abre la carpeta de ayer, y la retención
+es borrar carpetas viejas.
+
+En este repo, cada paso del flujo:
+
+- **collector.py** lee `raw/*.jsonl` (y `.jsonl.gz`). Las líneas inválidas van a
+  `quarantine/` con el motivo. El RAW procesado se borra, o con `--keep-processed`
+  se mueve a `processed/`.
+- **compact.py** une los archivos de los días anteriores a `--today` en
+  `part-compact-<hash>.parquet`.
+- **upload.py** sube solo `lake/`. Con `--prune` borra del bucket lo que la
+  compactación reemplazó.
+- **queries.py** consulta con DuckDB la copia local de `lake/` (la misma que se
+  sube al bucket).
+- **report.py** muestra los archivos y tamaños antes y después de compactar.
+
+Las guías del profesor están en `docs/`:
+[guia_datalake.pdf](docs/guia_datalake.pdf) y
+[guia_consistencia.pdf](docs/guia_consistencia.pdf).
 
 ## Estructura
 
@@ -192,9 +199,9 @@ metadatos Parquet), el tamaño total y el tamaño medio por archivo.
 
 ```bash
 export AWS_ACCESS_KEY_ID=... AWS_SECRET_ACCESS_KEY=... AWS_SESSION_TOKEN=... AWS_REGION=us-east-1
-python upload.py --root datalake --cloud aws --bucket mi-lago --dry-run
-python upload.py --root datalake --cloud aws --bucket mi-lago --prefix dlk
-python upload.py --root datalake --cloud aws --bucket mi-lago --prefix dlk --prune
+python upload.py --root datalake --cloud aws --bucket logs-datalake --dry-run
+python upload.py --root datalake --cloud aws --bucket logs-datalake --prune
+python upload.py --root datalake_sim --cloud aws --bucket logs-datalake --prefix simulado --prune
 ```
 
 - Sube **solo** `lake/**/*.parquet` a `s3://B/[P/]year=.../month=.../day=.../service=.../`.
@@ -242,6 +249,17 @@ Usa DuckDB sobre `lake/` con `hive_partitioning=true` y `SET TimeZone='UTC'`.
 `--trace ID` lista todas las líneas de ese trace_id ordenadas por ts (ts,
 service, method, route, status, latency_ms, error_type).
 
+Según la guía (sección 9), se entregan como mínimo cuatro consultas, cada una con
+2 o 3 líneas de interpretación:
+
+| Comando | Qué responde |
+|---|---|
+| `--only q1` | Rutas más usadas |
+| `--only q3` | Embudo: cuántos usuarios llegan de login a inscribir |
+| `--trace <ID>` | Recorrido completo de una petición por todos los módulos |
+| `--only q9` | Verificación de privacidad: debe dar 0 |
+| `--only q7` | Si se hizo la parte de consistencia: el último cupo (una inscripción con 201 y el resto 409) |
+
 ### generate_requests.py
 
 ```bash
@@ -255,7 +273,19 @@ JSON de Inscripciones) y exactamente 2 líneas inválidas: una cortada y otra co
 mismos archivos byte a byte. El `mtime` de cada archivo es el fin de su hora,
 para que el colector no lo salte por `--min-age-seconds`.
 
-Cómo está armado, pensando en el simulador del semestre:
+Es el punto de partida del simulador del paso 7 (guía, sección 10). Ese
+simulador será un script propio, `generate_semestre.py`, que todavía no está en
+el repo. Se llamará como lo muestra la guía, y sus datos pasan por el mismo
+camino que los reales:
+
+```bash
+python generate_semestre.py --root datalake_sim --start 2026-02-01 --days 181 --students 3000 --seed 42
+python collector.py --root datalake_sim
+python compact.py --root datalake_sim --today 2026-08-01
+python upload.py --root datalake_sim --cloud aws --bucket logs-datalake --prefix simulado --prune
+```
+
+Cómo está armado `generate_requests.py`, pensando en ese simulador:
 
 | Pieza | Qué es |
 |---|---|
@@ -347,6 +377,21 @@ username, password, contrasena, clave, token, accessToken, refreshToken,
 authorization y secret. **Prohibidos si la llave contiene:** password,
 contrasena, clave, token, authorization, secret, correo y email.
 
+## Operación con datos reales
+
+Así lo indica la guía (sección 6), en un contenedor o tarea programada:
+
+```bash
+python collector.py --root datalake        # JSONL -> Parquet limpio
+python compact.py --root datalake          # una vez al día (une archivos pequeños)
+python upload.py --root datalake --cloud aws --bucket logs-datalake --prune
+```
+
+`--cloud` puede ser aws, azure, gcp o ibm (solo aws está implementado). Las
+credenciales van en variables de entorno; la lista aparece en
+`python upload.py --help`. Hay que subir siempre con `--prune` después de
+compactar; si no, en el bucket quedan los archivos viejos junto a los nuevos.
+
 ## Práctica
 
 ```bash
@@ -358,6 +403,8 @@ python compact.py --root datalake --today 2026-11-19
 python report.py --root datalake
 python queries.py --root datalake
 ```
+
+`--keep-processed` es solo para esta práctica. Con datos reales, el RAW se elimina.
 
 Salida obtenida (seed 7, sin `DLK_HASH_SALT`):
 

@@ -119,8 +119,8 @@ def build_parser() -> argparse.ArgumentParser:
         epilog="Credenciales SOLO por variables de entorno (nunca por argumentos ni archivos):\n"
                + env_help
                + "\n\nEjemplos:\n"
-                 "  python upload.py --root datalake --cloud aws --bucket mi-lago --dry-run\n"
-                 "  python upload.py --root datalake --cloud aws --bucket mi-lago --prefix dlk --prune",
+                 "  python upload.py --root datalake --cloud aws --bucket logs-datalake --dry-run\n"
+                 "  python upload.py --root datalake --cloud aws --bucket logs-datalake --prefix simulado --prune",
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     p.add_argument("--root", required=True, help="carpeta raíz del datalake (contiene lake/)")
