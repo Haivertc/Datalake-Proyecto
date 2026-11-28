@@ -310,3 +310,12 @@ def print_table(headers, rows, out=sys.stdout):
     print("  ".join("-" * w for w in widths), file=out)
     for r in rows:
         print("  ".join(c.ljust(w) for c, w in zip(r, widths)), file=out)
+
+
+def utf8_console():
+    """En Windows la consola puede ser cp1252: forzar UTF-8 para tildes y ñ."""
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(encoding="utf-8", errors="replace")
+        except (AttributeError, ValueError):
+            pass
