@@ -13,6 +13,9 @@ con --seed y está pensado como base del simulador del semestre:
   * Catálogo .......... ACTIONS: nombre -> función(world, user) -> [Call, ...].
   * Sesiones .......... session_estudiante / session_admin: generadores que
                         deciden la siguiente acción según el resultado anterior.
+                        Roles (política del Gateway): ESTUDIANTE puede POST
+                        /api/inscripciones y DELETE /api/inscripciones/:id (las
+                        suyas); el resto de escrituras es de ADMIN.
   * Motor ............. simulate(): ejecuta todas las sesiones en orden temporal
                         global (heap), así el cupo se consume en el orden real.
   * Escritura ......... RawWriter: un archivo <service>-<instance>-AAAAMMDD-HH.jsonl
@@ -327,10 +330,23 @@ def act_token_expirado(world, user, now=0.0):
                error_type="TokenInvalido", anonymous=True)]
 
 
-def act_estudiante_intenta_inscribir(world, user, now=0.0):
-    c = world.pick_course()
-    body = {"estudianteId": user.student.id, "cursoId": str(c.id), "periodo": PERIODO}
-    return [gw("POST", "/api/inscripciones", 403, body=body, error_type="AccesoDenegado")]
+def act_estudiante_escritura_prohibida(world, user, now=0.0):
+    """Política del Gateway: un ESTUDIANTE puede POST /api/inscripciones y
+    DELETE /api/inscripciones/:id; cualquier otra escritura es de ADMIN y el
+    gateway responde 403 sin llegar al módulo."""
+    rng = world.rng
+    s = user.student
+    mias = [e for e in world.enrollments.values() if e.student is s]
+    opciones = [
+        ("PUT", f"/api/estudiantes/{s.id}", {"estado": "ACTIVO", "programa": s.programa_id}),
+        ("POST", "/api/materias/cursos/" + str(world.pick_course().id) + "/reservar-cupo", None),
+    ]
+    if mias:
+        e = rng.choice(mias)
+        opciones.append(("POST", f"/api/inscripciones/{e.id}/notas", {"tipo": "final", "valor": 5.0}))
+        opciones.append(("PUT", f"/api/inscripciones/{e.id}", {"estado": "aprobada"}))
+    method, path, body = rng.choice(opciones)
+    return [gw(method, path, 403, body=body, error_type="AccesoDenegado")]
 
 
 def act_inscribir(world: World, user: User, now=0.0, hot=1.0, key=None, student=None, course=None,
@@ -396,13 +412,15 @@ def act_inscribir(world: World, user: User, now=0.0, hot=1.0, key=None, student=
     return answer(201, [[get_est, get_cur], reservar]), (key, s, c, 201)
 
 
-def _some_enrollment(world: World) -> Enrollment | None:
-    activas = [e for e in world.enrollments.values() if e.estado == "activa"]
+def _some_enrollment(world: World, student: Student | None = None) -> Enrollment | None:
+    activas = [e for e in world.enrollments.values()
+               if e.estado == "activa" and (student is None or e.student is student)]
     return world.rng.choice(activas) if activas else None
 
 
 def act_cancelar(world, user, now=0.0):
-    e = _some_enrollment(world)
+    """ADMIN cancela cualquiera; un ESTUDIANTE solo las suyas."""
+    e = _some_enrollment(world, user.student if user.role == "ESTUDIANTE" else None)
     if e is None:
         return []
     path = f"/api/inscripciones/{e.id}"
@@ -498,7 +516,7 @@ ACTIONS = {
     "buscar_estudiantes": act_buscar_estudiantes,
     "subir_foto": act_subir_foto,
     "token_expirado": act_token_expirado,
-    "estudiante_intenta_inscribir": act_estudiante_intenta_inscribir,
+    "estudiante_escritura_prohibida": act_estudiante_escritura_prohibida,
     "inscribir": act_inscribir,
     "cancelar": act_cancelar,
     "registrar_nota": act_registrar_nota,
@@ -524,10 +542,10 @@ def _login(rng):
 
 
 BROWSE_EST = [("listar_materias", 3), ("listar_cursos", 4), ("ver_curso", 4), ("detalle_curso", 2),
-              ("detalle_estudiante", 2), ("mis_inscripciones", 3), ("subir_foto", 0.4),
-              ("estudiante_intenta_inscribir", 0.3), ("token_expirado", 0.2), ("modulo_caido", 0.05)]
+              ("detalle_estudiante", 2), ("mis_inscripciones", 3),
+              ("estudiante_escritura_prohibida", 0.3), ("token_expirado", 0.2), ("modulo_caido", 0.05)]
 BROWSE_ADMIN = [("listar_cursos", 3), ("ver_curso", 3), ("listar_materias", 1), ("detalle_curso", 2),
-                ("buscar_estudiantes", 1), ("registrar_nota", 1.5), ("cancelar", 0.5),
+                ("buscar_estudiantes", 1), ("subir_foto", 0.4), ("registrar_nota", 1.5), ("cancelar", 0.5),
                 ("crear_estudiante", 0.6), ("crear_documento", 0.3), ("actualizar_curso", 0.3),
                 ("crear_materia_grande", 0.03), ("token_expirado", 0.15), ("modulo_caido", 0.05)]
 
@@ -536,39 +554,58 @@ def _weighted(rng, table):
     return rng.choices([a for a, _ in table], weights=[w for _, w in table], k=1)[0]
 
 
-def session_estudiante(world: World, user: User):
+def _inscribir_con_reintentos(world: World, hot: float, student: Student | None, apertura: bool):
+    """Un intento de inscripción y lo que hace el cliente después según la respuesta."""
+    rng = world.rng
+    wait = rng.uniform(1, 8) if apertura else _think(rng)
+    kw = {"hot": hot} if student is None else {"hot": hot, "student": student}
+    status, info = yield (wait, "inscribir", kw)
+    key, s, c, _ = info
+    if status == 409 and c.inscritos >= c.cupo and rng.random() < 0.7:
+        # Cupo agotado: intenta otro curso (nueva clave)
+        yield (rng.uniform(3, 12), "inscribir", {"hot": hot, "student": s, "avoid": c.id})
+    elif status == 503 and rng.random() < 0.8:    # el cliente reintenta con la MISMA clave
+        yield (rng.uniform(2, 6), "inscribir", {"key": key, "student": s, "course": c})
+    elif status == 201 and rng.random() < 0.06:   # doble clic: misma clave, misma respuesta
+        yield (rng.uniform(0.2, 1.5), "inscribir", {"key": key, "student": s, "course": c})
+    elif status == 201 and rng.random() < 0.01:   # clave reutilizada para otra inscripción
+        yield (rng.uniform(1, 4), "inscribir", {"key": key, "student": s})
+
+
+def session_estudiante(world: World, user: User, apertura: bool = False):
+    """Un ESTUDIANTE consulta y (política nueva del Gateway) se inscribe y cancela
+    sus propias inscripciones. En la apertura va directo a los cursos más pedidos."""
     rng = world.rng
     yield from _login(rng)
-    for _ in range(rng.randint(2, 9)):
+    yield (_think(rng) / (4 if apertura else 1), "listar_cursos", {})
+    hot = 1.3 if apertura else 0.7
+    if apertura:
+        for _ in range(rng.randint(1, 3)):
+            yield from _inscribir_con_reintentos(world, hot, user.student, apertura=True)
+    for _ in range(rng.randint(2, 8)):
         action = _weighted(rng, BROWSE_EST)
-        status = yield (_think(rng), action, {})
+        yield (_think(rng), action, {})
         if action == "token_expirado":
             yield from _login(rng)
+    if not apertura and rng.random() < 0.3:
+        for _ in range(rng.choice([1, 1, 2])):
+            yield from _inscribir_con_reintentos(world, hot, user.student, apertura=False)
+    if rng.random() < 0.08:
+        yield (_think(rng), "cancelar", {})
 
 
 def session_admin(world: World, user: User, apertura: bool = False):
-    """Un ADMIN (secretaría) consulta cursos e inscribe estudiantes. En la
-    apertura se concentra en los cursos más pedidos y va rápido."""
+    """Un ADMIN (secretaría) consulta cursos, inscribe a estudiantes cualesquiera y
+    hace el resto de escrituras (notas, estudiantes, cursos...)."""
     rng = world.rng
     yield from _login(rng)
     yield (_think(rng) / (4 if apertura else 1), "listar_cursos", {})
     n_insc = rng.randint(2, 5) if apertura else rng.choice([0, 1, 1, 2, 3])
+    hot = 1.3 if apertura else 0.7
     for _ in range(n_insc):
         if not apertura and rng.random() < 0.5:
             yield (_think(rng), _weighted(rng, BROWSE_ADMIN), {})
-        wait = rng.uniform(1, 8) if apertura else _think(rng)
-        hot = 1.3 if apertura else 0.7
-        status, info = yield (wait, "inscribir", {"hot": hot})
-        key, s, c, _ = info
-        if status == 409 and c.inscritos >= c.cupo and rng.random() < 0.7:
-            # Cupo agotado: la secretaría intenta otro curso (nueva clave)
-            yield (rng.uniform(3, 12), "inscribir", {"hot": hot, "student": s, "avoid": c.id})
-        elif status == 503 and rng.random() < 0.8:    # el cliente reintenta con la MISMA clave
-            yield (rng.uniform(2, 6), "inscribir", {"key": key, "student": s, "course": c})
-        elif status == 201 and rng.random() < 0.06:   # doble clic: misma clave, misma respuesta
-            yield (rng.uniform(0.2, 1.5), "inscribir", {"key": key, "student": s, "course": c})
-        elif status == 201 and rng.random() < 0.01:   # clave reutilizada para otra inscripción
-            yield (rng.uniform(1, 4), "inscribir", {"key": key, "student": s})
+        yield from _inscribir_con_reintentos(world, hot, None, apertura)
     for _ in range(rng.randint(0, 4)):
         action = _weighted(rng, BROWSE_ADMIN)
         yield (_think(rng), action, {})
@@ -603,10 +640,12 @@ def plan_sessions(world: World, start: date, days: int):
     for d in range(days):
         day0 = datetime(start.year, start.month, start.day, tzinfo=timezone.utc) + timedelta(days=d)
         for user in world.users:
-            if d == 0 and user.role == "ADMIN" and rng.random() < 0.85:
-                # Apertura de inscripciones: primer día, 13:00-13:12 UTC (8:00 en Colombia)
+            # Apertura de inscripciones: primer día, 13:00-13:12 UTC (8:00 en Colombia).
+            # Entran sobre todo estudiantes (se inscriben solos) y algunas secretarías.
+            if d == 0 and rng.random() < (0.5 if user.role == "ESTUDIANTE" else 0.4):
                 t = day0.timestamp() + 13 * 3600 + rng.uniform(0, 720)
-                plans.append((t, user, session_admin(world, user, apertura=True)))
+                session = session_admin if user.role == "ADMIN" else session_estudiante
+                plans.append((t, user, session(world, user, apertura=True)))
             lam = 1.6 if user.role == "ADMIN" else 0.9
             for _ in range(_poisson(rng, lam)):
                 hour = rng.choices(range(24), weights=HOUR_WEIGHTS, k=1)[0]

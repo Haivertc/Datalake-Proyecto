@@ -65,3 +65,37 @@ def test_all_queries_run(generated_lake):
     assert funnel[0][1] >= funnel[1][1] >= funnel[2][1] > 0
     _h, q7 = queries.run_query(con, "q7")
     assert q7, "la apertura debería producir CupoAgotado"
+
+
+def test_generated_roles_follow_gateway_policy(generated_lake):
+    """ESTUDIANTE solo escribe en POST /api/inscripciones y DELETE /api/inscripciones/:id;
+    cualquier otra escritura suya termina en 403 AccesoDenegado en el gateway."""
+    root, _ = generated_lake
+    con = queries.connect(root)
+    rows = con.execute("""
+        SELECT method, route, status, error_type FROM dlk
+        WHERE service = 'gateway' AND role = 'ESTUDIANTE' AND method IN ('POST', 'PUT', 'PATCH', 'DELETE')
+    """).fetchall()
+    allowed = {("POST", "/api/inscripciones"), ("DELETE", "/api/inscripciones/:id")}
+    assert any((m, r) in allowed and s < 400 for m, r, s, _ in rows), "el estudiante debería inscribirse"
+    for method, route, status, error in rows:
+        if (method, route) not in allowed:
+            assert (status, error) == (403, "AccesoDenegado"), (method, route, status)
+
+
+def test_student_only_cancels_own_enrollments():
+    import random
+    rng = random.Random(1)
+    world = generate_requests.build_world(rng, n_users=20)
+    student_user = next(u for u in world.users if u.role == "ESTUDIANTE")
+    other = next(s for s in world.students if s is not student_user.student)
+    for s in (student_user.student, other):
+        e = generate_requests.Enrollment(world.hex24(), s, world.courses[0])
+        world.enrollments[e.id] = e
+    for _ in range(5):
+        calls = generate_requests.act_cancelar(world, student_user)
+        if not calls:
+            break
+        assert calls[-1].path.endswith(next(eid for eid, e in world.enrollments.items()
+                                            if e.student is student_user.student))
+    assert all(e.estado == "activa" for e in world.enrollments.values() if e.student is other)
