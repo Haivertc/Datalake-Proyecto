@@ -1,5 +1,7 @@
 # Datos locales del datalake (se generan con la práctica)
 datalake/
+datalake_sim/
+datalake_sim_*/
 raw/
 lake/
 quarantine/

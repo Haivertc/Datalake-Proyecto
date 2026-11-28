@@ -26,6 +26,7 @@ from __future__ import annotations
 
 import argparse
 import heapq
+import itertools
 import json
 import math
 import os
@@ -112,6 +113,22 @@ class World:
     by_pair: dict[tuple, Enrollment] = field(default_factory=dict)
     idem: dict[str, tuple] = field(default_factory=dict)   # key -> (student_id, course_id, status)
     cache_warm: dict[str, float] = field(default_factory=dict)
+    # Índices (mismo orden de inserción que enrollments) para no recorrer todo
+    by_student: dict[str, list] = field(default_factory=lambda: defaultdict(list))
+    by_course: dict[int, list] = field(default_factory=lambda: defaultdict(list))
+    # Ganchos para simuladores (generate_semestre.py); los valores por defecto
+    # dejan este generador exactamente como estaba.
+    periodo: str = PERIODO
+    p_unavailable: float = 0.025          # prob. de 503 ServicioNoDisponible al inscribir
+    load_factor: dict = field(default_factory=dict)   # service -> multiplicador de latencia
+    instances: dict | None = None         # service -> réplicas activas (None = INSTANCES)
+    _cum: dict = field(default_factory=dict)
+
+    def add_enrollment(self, e: "Enrollment"):
+        self.enrollments[e.id] = e
+        self.by_pair[(e.student.id, e.course.id)] = e
+        self.by_student[e.student.id].append(e)
+        self.by_course[e.course.id].append(e)
 
     # -- utilidades de azar reproducibles --
     def hex24(self) -> str:
@@ -125,8 +142,10 @@ class World:
 
     def pick_course(self, hot: float = 1.0) -> Course:
         """Curso según popularidad; hot > 1 concentra la demanda en los más pedidos."""
-        weights = [c.popularity ** hot for c in self.courses]
-        return self.rng.choices(self.courses, weights=weights, k=1)[0]
+        cum = self._cum.get(hot)
+        if cum is None:  # mismos pesos acumulados que choices(weights=...): mismo resultado
+            cum = self._cum[hot] = list(itertools.accumulate(c.popularity ** hot for c in self.courses))
+        return self.rng.choices(self.courses, cum_weights=cum, k=1)[0]
 
 
 def build_world(rng: random.Random, n_users: int = 300, n_courses: int = 30,
@@ -194,6 +213,7 @@ def render(world: World, call: Call, start: float, trace_id: str, user: User | N
     work = rng.uniform(lo, hi)
     if rng.random() < 0.04:                     # cola lenta
         work *= rng.uniform(3, 10)
+    work *= world.load_factor.get(call.service, 1.0)   # carga del minuto (simulador del semestre)
     end = t + (work + call.wait_ms) / 1000
     if call.as_user is not None:
         uid, role = call.as_user
@@ -204,7 +224,7 @@ def render(world: World, call: Call, start: float, trace_id: str, user: User | N
     lines.insert(0, {
         "ts": iso_ms(start),
         "service": call.service,
-        "instance": rng.choice(INSTANCES[call.service]),
+        "instance": rng.choice((world.instances or INSTANCES)[call.service]),
         "trace_id": trace_id,
         "method": call.method,
         "path": call.path,
@@ -268,7 +288,7 @@ def act_listar_materias(world, user, now=0.0):
 
 
 def act_listar_cursos(world, user, now=0.0):
-    return _cached_get(world, "/api/materias/cursos", f"periodo={PERIODO}&estado=ACTIVO", now)
+    return _cached_get(world, "/api/materias/cursos", f"periodo={world.periodo}&estado=ACTIVO", now)
 
 
 def act_ver_curso(world, user, now=0.0):
@@ -278,7 +298,7 @@ def act_ver_curso(world, user, now=0.0):
 
 def act_detalle_curso(world, user, now=0.0):
     c = world.pick_course()
-    inscritos = [e for e in world.enrollments.values() if e.course is c and e.estado == "activa"]
+    inscritos = [e for e in world.by_course[c.id] if e.estado == "activa"]
     est = [Call("estudiantes", "GET", f"/api/estudiantes/{e.student.id}", 200) for e in inscritos[:3]]
     steps = [Call("materias", "GET", f"/api/materias/cursos/{c.id}", 200),
              Call("materias", "GET", f"/api/materias/docentes/{c.docente_id}", 200),
@@ -290,7 +310,7 @@ def act_detalle_curso(world, user, now=0.0):
 
 def act_detalle_estudiante(world, user, now=0.0):
     s = user.student or world.rng.choice(world.students)
-    mias = [e for e in world.enrollments.values() if e.student is s][:4]
+    mias = world.by_student[s.id][:4]
     steps = [Call("estudiantes", "GET", f"/api/estudiantes/{s.id}", 200),
              Call("inscripciones", "GET", "/api/inscripciones", 200, query=f"estudianteId={s.id}")]
     for e in mias:
@@ -326,7 +346,7 @@ def act_subir_foto(world, user, now=0.0):
 
 def act_token_expirado(world, user, now=0.0):
     user.token_ok = False
-    return [gw("GET", "/api/materias/cursos", 401, query=f"periodo={PERIODO}",
+    return [gw("GET", "/api/materias/cursos", 401, query=f"periodo={world.periodo}",
                error_type="TokenInvalido", anonymous=True)]
 
 
@@ -336,7 +356,7 @@ def act_estudiante_escritura_prohibida(world, user, now=0.0):
     gateway responde 403 sin llegar al módulo."""
     rng = world.rng
     s = user.student
-    mias = [e for e in world.enrollments.values() if e.student is s]
+    mias = list(world.by_student[s.id])
     opciones = [
         ("PUT", f"/api/estudiantes/{s.id}", {"estado": "ACTIVO", "programa": s.programa_id}),
         ("POST", "/api/materias/cursos/" + str(world.pick_course().id) + "/reservar-cupo", None),
@@ -361,7 +381,7 @@ def act_inscribir(world: World, user: User, now=0.0, hot=1.0, key=None, student=
             break
         c = world.pick_course(hot)
     key = key or world.uuid()
-    body = {"estudianteId": s.id, "cursoId": str(c.id), "periodo": PERIODO}
+    body = {"estudianteId": s.id, "cursoId": str(c.id), "periodo": world.periodo}
     path = "/api/inscripciones"
     if rng.random() < 0.02:  # cuerpo incompleto
         body.pop("periodo")
@@ -384,7 +404,7 @@ def act_inscribir(world: World, user: User, now=0.0, hot=1.0, key=None, student=
 
     get_est = Call("estudiantes", "GET", f"/api/estudiantes/{s.id}", 200)
     get_cur = Call("materias", "GET", f"/api/materias/cursos/{c.id}", 200)
-    if rng.random() < 0.025:  # Materias no responde: timeout del cliente HTTP
+    if rng.random() < world.p_unavailable:  # Materias no responde / sobrecarga: timeout
         return answer(503, [[get_est]], "ServicioNoDisponible", wait=rng.uniform(2500, 3000)), (key, s, c, 503)
     if s.estado != "ACTIVO":
         return answer(422, [[get_est, get_cur]], "EstudianteInactivo"), (key, s, c, 422)
@@ -406,15 +426,14 @@ def act_inscribir(world: World, user: User, now=0.0, hot=1.0, key=None, student=
         e = existing
     else:
         e = Enrollment(world.hex24(), s, c)
-        world.enrollments[e.id] = e
-        world.by_pair[(s.id, c.id)] = e
+        world.add_enrollment(e)
     world.idem[key] = (s.id, c.id, 201)
     return answer(201, [[get_est, get_cur], reservar]), (key, s, c, 201)
 
 
 def _some_enrollment(world: World, student: Student | None = None) -> Enrollment | None:
-    activas = [e for e in world.enrollments.values()
-               if e.estado == "activa" and (student is None or e.student is student)]
+    pool = world.enrollments.values() if student is None else world.by_student[student.id]
+    activas = [e for e in pool if e.estado == "activa"]
     return world.rng.choice(activas) if activas else None
 
 

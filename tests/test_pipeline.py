@@ -91,7 +91,7 @@ def test_student_only_cancels_own_enrollments():
     other = next(s for s in world.students if s is not student_user.student)
     for s in (student_user.student, other):
         e = generate_requests.Enrollment(world.hex24(), s, world.courses[0])
-        world.enrollments[e.id] = e
+        world.add_enrollment(e)
     for _ in range(5):
         calls = generate_requests.act_cancelar(world, student_user)
         if not calls:
