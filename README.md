@@ -8,6 +8,10 @@ a S3 y las consulta con DuckDB.
 
 - Python 3.11 o superior. Dependencias: `pip install -r requirements.txt`
   (pyarrow, duckdb, boto3, pytest).
+- Variables de entorno: `DLK_HASH_SALT` y, para subir, las de AWS. Están en
+  `.env.example`: cópialo a `.env` (ignorado por git), complétalo y expórtalo
+  antes de correr los scripts (`set -a; source .env; set +a` en bash). Los
+  scripts no cargan `.env` por su cuenta.
 - Todos los scripts aceptan `--help`.
 
 ## Flujo
@@ -51,7 +55,7 @@ a S3 y las consulta con DuckDB.
 ```text
 <root>/raw/          entrada; nunca se sube
 <root>/lake/         year=AAAA/month=MM/day=DD/service=<svc>/part-*.parquet
-<root>/quarantine/   líneas inválidas con el motivo (quarantine-<fecha>-<id>.jsonl)
+<root>/quarantine/   líneas inválidas con el motivo (<raw>-<hash del raw>.jsonl); se purgan a los 7 días
 <root>/processed/    RAW ya procesado (solo con --keep-processed)
 ```
 
@@ -106,6 +110,7 @@ Lo que los módulos hacen y que afecta al colector:
 python collector.py --root datalake                       # borra el RAW procesado
 python collector.py --root datalake --chunk-rows 300 --keep-processed
 python collector.py --root datalake --min-age-seconds 0   # no esperar (pruebas)
+python collector.py --root datalake --purge-quarantine-days 30
 ```
 
 - Lee `raw/*.jsonl` y `raw/*.jsonl.gz`. Acepta líneas con o sin `DLK `. Ignora el
@@ -117,8 +122,11 @@ python collector.py --root datalake --min-age-seconds 0   # no esperar (pruebas)
   cumplir `^[a-z][a-z0-9_-]{0,31}$`, porque se usa como nombre de carpeta.
   `query`, `user_id`, `role`, `idempotency_key` y `error_type` son texto o null
   (un `user_id` numérico se acepta y se pasa a texto). `request_body` debe ser
-  un objeto, un marcador conocido o null. Lo que no cumple va a `quarantine/`
-  con `source_file`, `line_no`, `reason` y la línea original.
+  un objeto, un marcador conocido o null. Lo que no cumple va a
+  `quarantine/<raw>-<hash>.jsonl` con `source_file`, `line_no`, `reason` y la
+  línea original. Al empezar, el colector borra los archivos de cuarentena con
+  más de `--purge-quarantine-days` días (por defecto 7; `0` desactiva la purga),
+  porque la línea original puede traer datos personales.
 - **route**: los segmentos de 24 hex (ObjectId), numéricos o UUID pasan a `:id`.
   Además se quitan la query y las barras repetidas o finales, y todo queda en
   minúsculas.
@@ -132,10 +140,16 @@ python collector.py --root datalake --min-age-seconds 0   # no esperar (pruebas)
   original no se guarda. Si falta `DLK_HASH_SALT`, se avisa por stderr y se usa
   una sal fija de desarrollo.
 - **Escritura**: esquema fijo (abajo). Partición por `year/month/day` (tomados
-  del `ts`, en UTC) y `service`, en archivos `part-<uuid>.parquet` de hasta
-  `--chunk-rows` filas (zstd), ordenados por `ts`. Primero se escribe en
-  `.tmp-*` y solo al final se renombra. El RAW se borra o se mueve únicamente
-  si todo quedó escrito.
+  del `ts`, en UTC) y `service`, zstd, filas ordenadas por `ts`. Cada RAW se
+  procesa por separado y sus filas de cada partición se parten en bloques de
+  hasta `--chunk-rows` filas, escritos como
+  `part-<hash(nombre y tamaño del RAW)>-<bloque>.parquet` (primero en `.tmp-*` y
+  luego renombrado). El RAW se borra (o se mueve a `processed/`) solo después de
+  escribir sus bloques.
+- **Reanudar sin duplicados**: si el colector se interrumpe entre escribir los
+  Parquet de un RAW y borrarlo, la siguiente corrida vuelve a procesar ese RAW,
+  genera los mismos nombres y **sobrescribe** los archivos en lugar de agregar
+  filas. Con la cuarentena pasa lo mismo: su nombre también sale del RAW.
 
 | Columna | Tipo | | Columna | Tipo |
 |---|---|---|---|---|
@@ -245,10 +259,10 @@ Cómo está armado, pensando en el simulador del semestre:
 
 | Pieza | Qué es |
 |---|---|
-| `build_world()` | Población: programas, materias, docentes, 30 cursos con cupo y popularidad tipo Zipf (los 4 más pedidos tienen 18-24 cupos), estudiantes (4 % INACTIVO) y usuarios (30 % ADMIN, 70 % ESTUDIANTE) |
+| `build_world()` | Población: programas, materias, docentes, 30 cursos con cupo y popularidad tipo Zipf (los 4 más pedidos tienen 18-24 cupos), estudiantes (4 % INACTIVO) y usuarios (30 % ADMIN, 70 % ESTUDIANTE, cada uno ligado a su estudiante) |
 | `Call` + `render()` | Árbol de llamadas → líneas DLK con el mismo trace_id. Los hijos van en serie o en paralelo y la latencia del padre los contiene |
 | `ACTIONS` | Catálogo `nombre → función(world, user) → [Call...]` (abajo) |
-| `session_estudiante` / `session_admin` | Generadores: login y luego acciones, decidiendo según el resultado (reintento con la misma clave tras un 503, doble clic, otro curso si se agotó el cupo, re-login tras TokenInvalido) |
+| `session_estudiante` / `session_admin` | Generadores: login y luego acciones, decidiendo según el resultado (reintento con la misma clave tras un 503, doble clic, otro curso si se agotó el cupo, re-login tras TokenInvalido). `_inscribir_con_reintentos` es común a los dos roles |
 | `simulate()` | Motor con un heap: todas las sesiones corren en orden temporal global, así el cupo se consume en el orden real |
 | `RawWriter` | Un archivo por `<service>-<instance>-AAAAMMDD-HH.jsonl`, con las líneas ordenadas por fin de respuesta (como las escribe el middleware) |
 
@@ -258,19 +272,26 @@ Trazas del catálogo, entre otras:
 |---|---|
 | `inscribir` | gateway POST /api/inscripciones → inscripciones POST → (estudiantes GET /api/estudiantes/:id ‖ materias GET /api/materias/cursos/:id) → materias POST .../reservar-cupo. Resultados: 201, 409 CupoAgotado, 409 InscripcionDuplicada, 422 EstudianteInactivo/CursoInactivo/ValidacionFallida/IdempotencyKeyReutilizada, 503 ServicioNoDisponible (Materias no responde y no hay línea suya), y repetición 201 por Idempotency-Key |
 | `login` | gateway (`<omitido>`, sin usuario) → auth (`<omitido>`, con usuario). 6 % de 401 |
-| `subir_foto` | gateway → estudiantes, `<no-json>`, 15 % de 422 FotografiaFormatoInvalido |
+| `subir_foto` (ADMIN) | gateway → estudiantes, `<no-json>`, 15 % de 422 FotografiaFormatoInvalido |
 | `detalle_curso` / `detalle_estudiante` | gateway → materias + inscripciones + estudiantes |
-| `cancelar` | gateway DELETE → inscripciones → materias liberar-cupo (libera un cupo: aparece en q7 como un 201 tardío) |
+| `cancelar` | gateway DELETE → inscripciones → materias liberar-cupo (libera un cupo: aparece en q7 como un 201 tardío). ADMIN cancela cualquiera; ESTUDIANTE solo las suyas |
 | `listar_*` / `ver_curso` | Caché del gateway: con un acierto (TTL 120 s) solo queda la línea del gateway |
 | `crear_estudiante` | Cuerpo con nombre, correo, contacto... (para comprobar la limpieza) |
 | `buscar_estudiantes` | `?ciudad=...&nombre=...` (para comprobar la limpieza de la query) |
-| `token_expirado` / `estudiante_intenta_inscribir` / `modulo_caido` | Solo la línea del gateway: 401 TokenInvalido, 403 AccesoDenegado, 502 ModuloNoDisponible |
+| `token_expirado` / `estudiante_escritura_prohibida` / `modulo_caido` | Solo la línea del gateway: 401 TokenInvalido, 403 AccesoDenegado (un ESTUDIANTE intenta una escritura de ADMIN: notas, PUT de inscripción o estudiante, reservar-cupo directo), 502 ModuloNoDisponible |
 | (preflight) | OPTIONS antes del 35 % de los POST/PUT/DELETE |
 
+**Roles**, según la política actual del Gateway: el ESTUDIANTE puede hacer
+`POST /api/inscripciones` (para sí mismo) y `DELETE /api/inscripciones/:id`
+(las suyas). Todas las demás escrituras son de ADMIN, que además inscribe y
+cancela por cualquier estudiante. Las sesiones de ESTUDIANTE consultan, y un
+30 % se inscribe en 1 o 2 cursos y un 8 % cancela.
+
 El primer día, a las 13:00 UTC (8:00 en Colombia), se simula la **apertura de
-inscripciones**: el 85 % de los ADMIN entra en los primeros 12 minutos y se
-concentra en los cursos más pedidos. Eso produce la contienda por el último
-cupo que se ve en q7.
+inscripciones**: en los primeros 12 minutos entra el 50 % de los estudiantes
+(se inscriben solos en 1 a 3 cursos) y el 40 % de las secretarías (ADMIN, 2 a 5
+inscripciones), todos concentrados en los cursos más pedidos. Eso produce la
+contienda por el último cupo que se ve en q7.
 
 ## Política de redacción
 
@@ -342,39 +363,46 @@ Salida obtenida (seed 7, sin `DLK_HASH_SALT`):
 
 ```text
 RAW generado en datalake/raw
-  archivos: 466  líneas DLK: 20767 (con prefijo: 10331)  trazas: 8040
-  ruido: 421  inválidas: 2
-  por servicio: auth=1154, estudiantes=3112, gateway=8040, inscripciones=2674, materias=5787
+  archivos: 459  líneas DLK: 23999 (con prefijo: 11940)  trazas: 9260
+  ruido: 490  inválidas: 2
+  por servicio: auth=1208, estudiantes=3435, gateway=9260, inscripciones=3087, materias=7009
 
 Resumen del colector
-  Archivos RAW leídos                              466
-  Líneas válidas                                   19849
+  Archivos RAW leídos                              459
+  Líneas válidas                                   22962
   Líneas inválidas (a cuarentena)                  2
-  OPTIONS (preflight) descartadas                  918
-  Líneas que no son DLK (ignoradas)                421
-  Archivos Parquet escritos                        75
+  OPTIONS (preflight) descartadas                  1037
+  Líneas que no son DLK (ignoradas)                490
+  Archivos Parquet escritos                        471
+  Archivos de cuarentena escritos                  2
   RAW procesado: movido a processed/
 ```
 
-`report.py` antes de compactar: 75 archivos, 19849 filas, 895.1 KB, 11.9 KB por
-archivo. Después: 15 archivos (uno por partición), 19849 filas, 522.7 KB,
-34.8 KB por archivo. Al correr `compact.py` otra vez, no compacta ninguna
+`report.py` antes de compactar: 471 archivos, 22962 filas, 2.8 MB, 6.2 KB por
+archivo. Son muchos y pequeños porque cada RAW horario da al menos un bloque
+propio. Después: 15 archivos (uno por partición), 22962 filas, 595.6 KB,
+39.7 KB por archivo. Al correr `compact.py` otra vez, no compacta ninguna
 partición.
 
 ```text
+== q3: Embudo de inscripción (usuarios distintos por user_hash)
+1. login 200                    287   100.0
+2. consulta materias o cursos   287   100.0
+3. POST /api/inscripciones 201  224    78.0
+
 == q9: Verificación de privacidad (esperado: 0)
 request_body con password/clave/token/authorization/correo/email/telefono/documento o @  0
 query con valor sensible sin redactar o @                                                0
 columna user_id en el lago                                                               0
 q9 OK: todas las verificaciones dan 0 (resultado esperado: 0).
 
-== Traza 0bc9e7479e998f1a (5 líneas)
+== Traza a9df7878aa1e7d73 (5 líneas)   (un ESTUDIANTE en la apertura)
 ts_utc                   service        method  route                                   status  latency_ms  error_type
-2026-11-16 13:01:56.845  gateway        POST    /api/inscripciones                      409     43          CupoAgotado
-2026-11-16 13:01:56.847  inscripciones  POST    /api/inscripciones                      409     37          CupoAgotado
-2026-11-16 13:01:56.849  materias       GET     /api/materias/cursos/:id                200     10          -
-2026-11-16 13:01:56.850  estudiantes    GET     /api/estudiantes/:id                    200     13          -
-2026-11-16 13:01:56.865  materias       POST    /api/materias/cursos/:id/reservar-cupo  409     9           CupoAgotado
+2026-11-16 13:02:30.136  gateway        POST    /api/inscripciones                      409     73          CupoAgotado
+2026-11-16 13:02:30.139  inscripciones  POST    /api/inscripciones                      409     66          CupoAgotado
+2026-11-16 13:02:30.142  estudiantes    GET     /api/estudiantes/:id                    200     42          -
+2026-11-16 13:02:30.142  materias       GET     /api/materias/cursos/:id                200     14          -
+2026-11-16 13:02:30.186  materias       POST    /api/materias/cursos/:id/reservar-cupo  409     9           CupoAgotado
 ```
 
 En una máquina real conviene definir la sal antes de recolectar:
@@ -393,20 +421,30 @@ dentro de un campo permitido), la limpieza de la query, el hash de usuario y la
 sal, la cuarentena (JSON cortado, tipos, obligatorios, `ts` mal formado,
 marcador desconocido, `service` con `../`), el ruido y los OPTIONS, el esquema
 y la ausencia de `user_id`, `.gz`, `--chunk-rows`, `--keep-processed`,
-`--min-age-seconds`, la compactación idempotente y con datos tardíos,
+`--min-age-seconds`, la reanudación tras una interrupción entre escribir y
+borrar el RAW (sin filas duplicadas), los nombres `part-<hash>-<n>`,
+`--purge-quarantine-days`, la compactación idempotente y con datos tardíos,
 `upload --dry-run` sin `raw/`, `quarantine/` ni `processed/`, `--prune` con un
-S3 falso, la reproducibilidad del generador, q9 = 0 sobre datos generados y
-`--trace` reconstruyendo una inscripción en 4 servicios.
+S3 falso, la reproducibilidad del generador, la política de roles en los datos
+generados (el ESTUDIANTE solo escribe en inscribir y cancelar las suyas, y el
+resto termina en 403), q9 = 0 sobre datos generados y `--trace`
+reconstruyendo una inscripción en 4 servicios.
 
 ## Decisiones y límites
 
-- **Duplicados**: si el colector se interrumpe después de renombrar los Parquet
-  y antes de borrar el RAW, al volver a correrlo se duplican esas filas. Se
-  puede deduplicar en las consultas por (trace_id, service, ts, method, path).
+- **Reanudación y compactación**: la sobrescritura evita duplicados mientras los
+  `part-<hash>-<n>` del RAW sigan en el lago. Si entre la interrupción y la
+  reanudación se compacta esa partición, los bloques ya quedaron dentro del
+  `part-compact-*` y reprocesar el RAW sí duplicaría. En la práctica no pasa,
+  porque `compact.py` solo toca días anteriores a hoy y el colector corre antes;
+  igual conviene no compactar con RAW pendientes en `raw/`.
+- **Un RAW que crece después de procesado** (un servicio que se reinicia y
+  escribe en la misma hora) llega con otro tamaño, otro hash y archivos nuevos:
+  solo trae las líneas nuevas, porque el RAW anterior ya se borró.
 - **Cuarentena**: guarda la línea original para poder diagnosticarla, y esa
-  línea puede traer datos personales. Por eso `upload.py` nunca la sube y
-  conviene purgarla periódicamente.
+  línea puede traer datos personales. Por eso `upload.py` nunca la sube y el
+  colector la purga a los `--purge-quarantine-days` días.
 - **path**: se conserva junto a `route`. Solo contiene ids (ObjectId o
   numéricos), no datos personales.
-- **Memoria**: el colector acumula por partición hasta `--chunk-rows` filas;
-  con el valor por defecto (50 000) el consumo queda acotado.
+- **Memoria**: el colector tiene en memoria un RAW a la vez (un archivo por
+  servicio, instancia y hora).
