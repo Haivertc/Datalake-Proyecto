@@ -84,18 +84,24 @@ def parse_ts(value: str) -> datetime:
     return dt.astimezone(timezone.utc)
 
 
-def strip_prefix(line: str) -> str | None:
-    """Devuelve el JSON de una línea DLK (con o sin prefijo) o None si es ruido
-    (morgan, Spring, líneas vacías...). Una línea sin prefijo cuenta como DLK si
-    empieza por '{'."""
+def split_line(line: str) -> tuple[str | None, bool]:
+    """(JSON de la línea, tenía prefijo "DLK "). JSON None = ruido (morgan,
+    Spring, líneas vacías...). Sin prefijo, solo se considera si empieza por '{'."""
     s = line.strip().lstrip("﻿")
-    if not s:
-        return None
     if s.startswith(PREFIX):
-        return s[len(PREFIX):].strip()
+        return s[len(PREFIX):].strip(), True
     if s.startswith("{"):
-        return s
-    return None
+        return s, False
+    return None, False
+
+
+DLK_HINT_KEYS = ("service", "method", "path", "status")
+
+
+def looks_like_dlk(obj) -> bool:
+    """Una línea JSON SIN prefijo puede ser de otro logger (p. ej. los eventos
+    {"evento": ...} de Inscripciones): solo es DLK si trae campos del contrato."""
+    return isinstance(obj, dict) and any(k in obj for k in DLK_HINT_KEYS)
 
 
 def validate(rec: object) -> dict:

@@ -131,15 +131,20 @@ class Collector:
 
     # -- lectura ---------------------------------------------------------
     def _process_line(self, src: Path, n: int, line: str):
-        payload = L.strip_prefix(line)
+        payload, prefixed = L.split_line(line)
         if payload is None:
             self.stats["lineas_ruido"] += 1
             return
         try:
-            rec = L.validate(json.loads(payload))
+            obj = json.loads(payload)
         except json.JSONDecodeError as exc:
             self._reject(src, n, line, f"JSON inválido: {exc.msg} (col {exc.colno})")
             return
+        if not prefixed and not L.looks_like_dlk(obj):
+            self.stats["lineas_ruido"] += 1  # JSON de otro logger
+            return
+        try:
+            rec = L.validate(obj)
         except L.InvalidLine as exc:
             self._reject(src, n, line, str(exc))
             return
