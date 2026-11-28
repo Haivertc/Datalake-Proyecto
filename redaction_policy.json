@@ -1,0 +1,39 @@
+{
+  "permitidos": {
+    "POST /api/auth/login": [],
+
+    "POST /api/estudiantes": ["programa", "programaId", "estado"],
+    "PUT /api/estudiantes/:id": ["programa", "programaId", "estado"],
+    "POST /api/estudiantes/:id/fotografia": [],
+    "POST /api/estudiantes/programas": ["codigo", "facultad"],
+    "PUT /api/estudiantes/programas/:id": ["codigo", "facultad"],
+    "POST /api/estudiantes/documentos": ["tipo", "estudiante", "estudianteId"],
+    "PUT /api/estudiantes/documentos/:id": ["tipo", "estudiante", "estudianteId"],
+
+    "POST /api/materias": ["creditos", "programa", "programaId"],
+    "PUT /api/materias/:id": ["creditos", "programa", "programaId"],
+    "POST /api/materias/:id/contenido-tematico": [],
+    "POST /api/materias/cursos": ["materiaId", "docenteId", "periodo", "cupo", "modalidad", "estado"],
+    "PUT /api/materias/cursos/:id": ["materiaId", "docenteId", "periodo", "cupo", "modalidad", "estado"],
+    "POST /api/materias/docentes": ["especialidad", "activo"],
+    "PUT /api/materias/docentes/:id": ["especialidad", "activo"],
+
+    "POST /api/inscripciones": ["estudianteId", "cursoId", "periodo", "estado"],
+    "PUT /api/inscripciones/:id": ["estudianteId", "cursoId", "periodo", "estado"],
+    "POST /api/inscripciones/:id/notas": ["tipo", "valor"],
+    "PUT /api/inscripciones/notas/:id": ["tipo", "valor"],
+    "POST /api/inscripciones/:id/historial": ["estadoAnterior", "estadoNuevo"],
+    "PUT /api/inscripciones/historial/:id": ["estadoAnterior", "estadoNuevo"]
+  },
+  "prohibidos": [
+    "nombre", "nombres", "apellido", "apellidos",
+    "correo", "correoInstitucional", "email",
+    "telefono", "celular", "direccion", "ciudad", "contacto",
+    "fechaNacimiento", "fecha_nacimiento",
+    "documento", "numero", "numeroDocumento",
+    "usuario", "username",
+    "password", "contrasena", "clave",
+    "token", "accessToken", "refreshToken", "authorization", "secret"
+  ],
+  "prohibidos_si_contiene": ["password", "contrasena", "clave", "token", "authorization", "secret", "correo", "email"]
+}

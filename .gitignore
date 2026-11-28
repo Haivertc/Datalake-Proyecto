@@ -1,0 +1,15 @@
+# Datos locales del datalake (se generan con la práctica)
+datalake/
+raw/
+lake/
+quarantine/
+processed/
+export/
+# Python
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+venv/
+# Credenciales
+.env
