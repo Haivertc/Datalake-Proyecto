@@ -5,19 +5,24 @@ Lee <root>/raw/*.jsonl y *.jsonl.gz, valida cada línea DLK (con o sin el prefij
 "DLK "), la limpia según redaction_policy.json, seudonimiza user_id y escribe
 <root>/lake/year=AAAA/month=MM/day=DD/service=<svc>/part-<uuid>.parquet.
 Las líneas inválidas van a <root>/quarantine/ con el motivo.
+
+Cada RAW se procesa por separado y sus Parquet se llaman
+part-<hash(nombre, tamaño del RAW)>-<bloque>.parquet: si el colector se
+interrumpe entre escribir y borrar el RAW, la siguiente corrida reescribe los
+mismos archivos en lugar de duplicar filas.
 """
 from __future__ import annotations
 
 import argparse
 import gzip
+import hashlib
 import json
 import os
-import shutil
 import sys
 import time
 import uuid
 from collections import defaultdict
-from datetime import datetime, timezone
+from datetime import datetime
 from pathlib import Path
 
 import pyarrow as pa
@@ -73,9 +78,22 @@ def rows_to_table(rows: list[dict]) -> pa.Table:
     return pa.Table.from_pydict(cols, schema=L.SCHEMA)
 
 
+def raw_id(path: Path) -> str:
+    """Identidad del RAW: hash corto de su nombre y tamaño. Los Parquet y la
+    cuarentena que salen de él llevan este id, así que reprocesar el mismo RAW
+    (p. ej. tras una interrupción) sobrescribe en vez de duplicar."""
+    st = path.stat()
+    return hashlib.sha256(f"{path.name}:{st.st_size}".encode()).hexdigest()[:12]
+
+
+def part_name(rid: str, block: int) -> str:
+    return f"part-{rid}-{block:04d}.parquet"
+
+
 class Collector:
     def __init__(self, root, chunk_rows=DEFAULT_CHUNK, keep_processed=False,
-                 min_age_seconds=120, policy: L.Policy | None = None, now: float | None = None):
+                 min_age_seconds=120, policy: L.Policy | None = None, now: float | None = None,
+                 purge_quarantine_days: float = 7):
         self.root = Path(root)
         self.chunk_rows = max(1, int(chunk_rows))
         self.keep_processed = keep_processed
@@ -83,54 +101,42 @@ class Collector:
         self.policy = policy or L.Policy.load()
         self.salt = L.get_salt()
         self.now = now if now is not None else time.time()
-        self.buffers: dict[tuple, list] = defaultdict(list)
-        self.pending: list[tuple[Path, Path]] = []  # (tmp, final)
-        self.quarantine: list[dict] = []
+        self.purge_days = purge_quarantine_days
         self.stats = {
             "archivos_leidos": 0, "archivos_recientes_omitidos": 0, "lineas_validas": 0,
             "lineas_invalidas": 0, "options_descartadas": 0, "lineas_ruido": 0,
-            "archivos_escritos": 0, "filas_escritas": 0,
+            "archivos_escritos": 0, "filas_escritas": 0, "archivos_cuarentena": 0,
+            "cuarentena_purgada": 0,
         }
 
-    # -- escritura -------------------------------------------------------
-    def _flush(self, key):
-        rows = self.buffers.pop(key, [])
-        if not rows:
-            return
-        day, service = key
-        part = L.partition_dir(self.root, day, service)
-        part.mkdir(parents=True, exist_ok=True)
-        final = part / L.new_part_name()
-        tmp = part / f".tmp-{uuid.uuid4().hex}.parquet"
-        pq.write_table(rows_to_table(rows), tmp, compression="zstd")
-        self.pending.append((tmp, final))
-        self.stats["filas_escritas"] += len(rows)
+    # -- cuarentena --------------------------------------------------------
+    def purge_quarantine(self) -> int:
+        """Borra los archivos de quarantine/ modificados hace más de N días (N <= 0: no purga)."""
+        qdir = self.root / "quarantine"
+        if self.purge_days is None or self.purge_days <= 0 or not qdir.is_dir():
+            return 0
+        limit = self.now - self.purge_days * 86400
+        n = 0
+        for f in qdir.glob("*.jsonl"):
+            if f.is_file() and f.stat().st_mtime < limit:
+                f.unlink()
+                n += 1
+        return n
 
-    def _commit(self):
-        for tmp, final in self.pending:
-            os.replace(tmp, final)
-        self.stats["archivos_escritos"] = len(self.pending)
-        self.pending = []
-
-    def _rollback(self):
-        for tmp, _ in self.pending:
-            tmp.unlink(missing_ok=True)
-        self.pending = []
-
-    def _write_quarantine(self):
-        if not self.quarantine:
-            return None
+    def _write_quarantine(self, src: Path, rid: str, entries: list[dict]):
         qdir = self.root / "quarantine"
         qdir.mkdir(parents=True, exist_ok=True)
-        stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
-        out = qdir / f"quarantine-{stamp}-{uuid.uuid4().hex[:8]}.jsonl"
-        with open(out, "w", encoding="utf-8") as fh:
-            for q in self.quarantine:
+        stem = src.name.removesuffix(".gz").removesuffix(".jsonl")
+        out = qdir / f"{stem}-{rid}.jsonl"
+        tmp = qdir / f".tmp-{uuid.uuid4().hex}"
+        with open(tmp, "w", encoding="utf-8", newline="\n") as fh:
+            for q in entries:
                 fh.write(json.dumps(q, ensure_ascii=False) + "\n")
-        return out
+        os.replace(tmp, out)
+        self.stats["archivos_cuarentena"] += 1
 
-    # -- lectura ---------------------------------------------------------
-    def _process_line(self, src: Path, n: int, line: str):
+    # -- una línea -----------------------------------------------------------
+    def _parse_line(self, src: Path, n: int, line: str, buffers, rejected):
         payload, prefixed = L.split_line(line)
         if payload is None:
             self.stats["lineas_ruido"] += 1
@@ -138,7 +144,7 @@ class Collector:
         try:
             obj = json.loads(payload)
         except json.JSONDecodeError as exc:
-            self._reject(src, n, line, f"JSON inválido: {exc.msg} (col {exc.colno})")
+            self._reject(rejected, src, n, line, f"JSON inválido: {exc.msg} (col {exc.colno})")
             return
         if not prefixed and not L.looks_like_dlk(obj):
             self.stats["lineas_ruido"] += 1  # JSON de otro logger
@@ -146,51 +152,66 @@ class Collector:
         try:
             rec = L.validate(obj)
         except L.InvalidLine as exc:
-            self._reject(src, n, line, str(exc))
+            self._reject(rejected, src, n, line, str(exc))
             return
         if rec["method"] == "OPTIONS":
             self.stats["options_descartadas"] += 1
             return
-        row = transform(rec, self.policy, self.salt)
-        key = (rec["ts"].date(), rec["service"])
-        self.buffers[key].append(row)
+        buffers[(rec["ts"].date(), rec["service"])].append(transform(rec, self.policy, self.salt))
         self.stats["lineas_validas"] += 1
-        if len(self.buffers[key]) >= self.chunk_rows:
-            self._flush(key)
 
-    def _reject(self, src: Path, n: int, line: str, reason: str):
+    def _reject(self, rejected, src: Path, n: int, line: str, reason: str):
         self.stats["lineas_invalidas"] += 1
-        self.quarantine.append({"source_file": src.name, "line_no": n, "reason": reason,
-                                "line": line.rstrip("\r\n")[:65536]})
+        rejected.append({"source_file": src.name, "line_no": n, "reason": reason,
+                         "line": line.rstrip("\r\n")[:65536]})
 
-    def run(self) -> dict:
-        done: list[Path] = []
-        try:
-            for f in raw_files(self.root):
-                if self.now - f.stat().st_mtime < self.min_age:
-                    self.stats["archivos_recientes_omitidos"] += 1
-                    continue
-                with _open_text(f) as fh:
-                    for n, line in enumerate(fh, 1):
-                        self._process_line(f, n, line)
-                self.stats["archivos_leidos"] += 1
-                done.append(f)
-            for key in list(self.buffers):
-                self._flush(key)
-        except BaseException:
-            self._rollback()
-            raise
-        self._commit()
-        self.stats["archivo_cuarentena"] = str(self._write_quarantine() or "-")
-        # El RAW solo se borra/mueve cuando todo quedó escrito
-        if self.keep_processed and done:
+    # -- un archivo RAW ------------------------------------------------------
+    def _write_blocks(self, rid: str, key, rows: list[dict]):
+        day, service = key
+        part = L.partition_dir(self.root, day, service)
+        part.mkdir(parents=True, exist_ok=True)
+        rows.sort(key=lambda r: (r["ts"], r["trace_id"]))
+        for block, i in enumerate(range(0, len(rows), self.chunk_rows)):
+            chunk = rows[i:i + self.chunk_rows]
+            tmp = part / f".tmp-{uuid.uuid4().hex}.parquet"
+            try:
+                pq.write_table(rows_to_table(chunk), tmp, compression="zstd")
+                os.replace(tmp, part / part_name(rid, block))   # sobrescribe si ya existía
+            finally:
+                tmp.unlink(missing_ok=True)
+            self.stats["archivos_escritos"] += 1
+            self.stats["filas_escritas"] += len(chunk)
+
+    def _dispose(self, f: Path):
+        """El RAW se borra (o se mueve a processed/) solo cuando sus Parquet ya están escritos."""
+        if self.keep_processed:
             pdir = self.root / "processed"
             pdir.mkdir(parents=True, exist_ok=True)
-            for f in done:
-                shutil.move(str(f), str(pdir / f.name))
+            os.replace(f, pdir / f.name)
         else:
-            for f in done:
-                f.unlink()
+            f.unlink()
+
+    def process_file(self, f: Path):
+        rid = raw_id(f)
+        buffers: dict[tuple, list] = defaultdict(list)
+        rejected: list[dict] = []
+        with _open_text(f) as fh:
+            for n, line in enumerate(fh, 1):
+                self._parse_line(f, n, line, buffers, rejected)
+        for key in sorted(buffers):
+            self._write_blocks(rid, key, buffers[key])
+        if rejected:
+            self._write_quarantine(f, rid, rejected)
+        self.stats["archivos_leidos"] += 1
+        self._dispose(f)
+
+    def run(self) -> dict:
+        self.stats["cuarentena_purgada"] = self.purge_quarantine()
+        for f in raw_files(self.root):
+            if self.now - f.stat().st_mtime < self.min_age:
+                self.stats["archivos_recientes_omitidos"] += 1
+                continue
+            self.process_file(f)
         return self.stats
 
 
@@ -205,12 +226,16 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p.add_argument("--root", required=True, help="carpeta raíz del datalake (contiene raw/)")
     p.add_argument("--chunk-rows", type=int, default=DEFAULT_CHUNK,
-                   help=f"máximo de filas por archivo part-*.parquet (por defecto {DEFAULT_CHUNK})")
+                   help="máximo de filas por archivo part-*.parquet; cada RAW se parte en bloques "
+                        f"de hasta N filas por partición (por defecto {DEFAULT_CHUNK})")
     p.add_argument("--keep-processed", action="store_true",
                    help="mover el RAW procesado a <root>/processed/ en lugar de borrarlo")
     p.add_argument("--min-age-seconds", type=int, default=120,
                    help="no procesar archivos modificados hace menos de N segundos "
                         "(se siguen escribiendo); por defecto 120")
+    p.add_argument("--purge-quarantine-days", type=float, default=7, metavar="N",
+                   help="borrar los archivos de quarantine/ con más de N días (por defecto 7; "
+                        "0 desactiva la purga)")
     p.add_argument("--policy", default=str(L.DEFAULT_POLICY),
                    help="ruta de la política de redacción (por defecto redaction_policy.json)")
     return p
@@ -221,9 +246,9 @@ def main(argv=None) -> int:
     args = build_parser().parse_args(argv)
     if not (Path(args.root) / "raw").is_dir():
         print(f"No existe {Path(args.root) / 'raw'}: nada que recolectar.")
-        return 0
     stats = Collector(args.root, args.chunk_rows, args.keep_processed, args.min_age_seconds,
-                      L.Policy.load(args.policy)).run()
+                      L.Policy.load(args.policy),
+                      purge_quarantine_days=args.purge_quarantine_days).run()
     print("Resumen del colector")
     labels = [
         ("archivos_leidos", "Archivos RAW leídos"),
@@ -234,7 +259,8 @@ def main(argv=None) -> int:
         ("lineas_ruido", "Líneas que no son DLK (ignoradas)"),
         ("archivos_escritos", "Archivos Parquet escritos"),
         ("filas_escritas", "Filas escritas"),
-        ("archivo_cuarentena", "Archivo de cuarentena"),
+        ("archivos_cuarentena", "Archivos de cuarentena escritos"),
+        ("cuarentena_purgada", "Archivos de cuarentena purgados (> N días)"),
     ]
     for k, label in labels:
         print(f"  {label:<48} {stats[k]}")

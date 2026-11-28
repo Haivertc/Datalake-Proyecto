@@ -118,3 +118,58 @@ def test_recent_files_are_skipped_and_raw_deleted_by_default(tmp_path):
     assert stats["archivos_leidos"] == 1 and stats["archivos_recientes_omitidos"] == 1
     assert [p.name for p in (tmp_path / "raw").iterdir()] == ["gateway-gw1-20261127-20.jsonl"]
     assert not (tmp_path / "processed").exists()
+
+
+def test_interruption_between_write_and_delete_does_not_duplicate(tmp_path, monkeypatch):
+    """Se cae justo después de escribir los Parquet y antes de borrar el RAW:
+    al reanudar, los mismos part-<hash>-<n> se sobrescriben y no hay duplicados."""
+    write_raw(tmp_path, "gateway-gw1-20261116-13.jsonl", [dlk(trace_id=f"a{i}") for i in range(7)]
+              + ["DLK {roto"])
+    write_raw(tmp_path, "materias-m1-20261116-13.jsonl", [dlk(service="materias", trace_id=f"b{i}")
+                                                           for i in range(5)])
+
+    def crash(self, f):
+        raise KeyboardInterrupt("apagón")
+    monkeypatch.setattr(collector.Collector, "_dispose", crash)
+    try:
+        collector.Collector(tmp_path, chunk_rows=3).run()
+    except KeyboardInterrupt:
+        pass
+    assert len(lake_rows(tmp_path)) == 7          # el primer RAW quedó escrito...
+    assert len(list((tmp_path / "raw").iterdir())) == 2   # ...pero ningún RAW se borró
+    monkeypatch.undo()
+
+    names_before = {p.name for p in (tmp_path / "lake").rglob("*.parquet")}
+    stats = collector.Collector(tmp_path, chunk_rows=3).run()
+    rows = lake_rows(tmp_path)
+    assert len(rows) == 12 == stats["lineas_validas"]
+    assert len({(r["trace_id"], r["ts"]) for r in rows}) == 12     # sin duplicados
+    assert names_before <= {p.name for p in (tmp_path / "lake").rglob("*.parquet")}
+    assert not list((tmp_path / "raw").iterdir())
+    assert len(quarantine_entries(tmp_path)) == 1                  # la cuarentena tampoco se duplica
+    assert not list((tmp_path / "lake").rglob(".tmp-*"))
+
+
+def test_part_names_derive_from_raw_and_block(tmp_path):
+    raw = write_raw(tmp_path, "gateway-gw1-20261116-13.jsonl", [dlk(trace_id=f"t{i}") for i in range(5)])
+    rid = collector.raw_id(raw)
+    collector.Collector(tmp_path, chunk_rows=2).run()
+    names = sorted(p.name for p in (tmp_path / "lake").rglob("*.parquet"))
+    assert names == [f"part-{rid}-0000.parquet", f"part-{rid}-0001.parquet", f"part-{rid}-0002.parquet"]
+
+
+def test_purge_quarantine_older_than_n_days(tmp_path):
+    qdir = tmp_path / "quarantine"
+    qdir.mkdir()
+    now = time.time()
+    old, recent = qdir / "viejo.jsonl", qdir / "reciente.jsonl"
+    for f, age_days in ((old, 8), (recent, 2)):
+        f.write_text("{}\n")
+        os.utime(f, (now - age_days * 86400, now - age_days * 86400))
+    stats = collector.Collector(tmp_path, now=now, purge_quarantine_days=7).run()
+    assert stats["cuarentena_purgada"] == 1
+    assert not old.exists() and recent.exists()
+    assert collector.Collector(tmp_path, now=now, purge_quarantine_days=0).run()["cuarentena_purgada"] == 0
+    assert recent.exists()
+    assert collector.main(["--root", str(tmp_path), "--purge-quarantine-days", "1"]) == 0
+    assert not recent.exists()
