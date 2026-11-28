@@ -1,0 +1,412 @@
+# Datalake de peticiones
+
+Recolector, lago Parquet y consultas para el sistema de microservicios
+(gateway, estudiantes, materias, inscripciones y auth). Cada módulo deja una
+línea JSON por petición (contrato `DLK`); este repo las valida, las limpia de
+datos personales, las guarda como Parquet particionado, las compacta, las sube
+a S3 y las consulta con DuckDB.
+
+- Python 3.11 o superior. Dependencias: `pip install -r requirements.txt`
+  (pyarrow, duckdb, boto3, pytest).
+- Todos los scripts aceptan `--help`.
+
+## Flujo
+
+```text
+ Módulos (una línea por petición)                         Este repo
+ ┌───────────┐  stdout: "DLK {json}"
+ │ gateway   │  LOG_DIR: <svc>-<inst>-AAAAMMDD-HH.jsonl
+ │ auth      │ ───────────────┐
+ │ estudiantes│               │
+ │ materias  │               ▼
+ │ inscripc. │        <root>/raw/*.jsonl[.gz]   (temporal, nunca se sube)
+ └───────────┘               │
+                             │  collector.py
+                             │   · ignora ruido (morgan, Spring) y OPTIONS
+                             │   · valida tipos ──────────────► <root>/quarantine/ (línea + motivo)
+                             │   · route = path con :id
+                             │   · request_body según redaction_policy.json
+                             │   · user_id ──► user_hash = sha256(sal + id)[:16]
+                             ▼
+     <root>/lake/year=AAAA/month=MM/day=DD/service=<svc>/part-<uuid>.parquet
+                             │                     │
+            compact.py       │                     │  RAW procesado: se borra
+ (días anteriores a --today) │                     │  (o va a <root>/processed/ con --keep-processed)
+                             ▼
+     .../service=<svc>/part-compact-<hash>.parquet
+                             │
+            ┌────────────────┼──────────────────┐
+            ▼                ▼                  ▼
+       report.py        queries.py          upload.py
+   (archivos, filas,   (DuckDB q1..q9,   (solo lake/ ──► s3://bucket/[prefijo/]year=...)
+     tamaños)          --trace, --export)     --prune borra lo que compact reemplazó
+```
+
+> La guía del profesor no estaba disponible al escribir esto: el diagrama se
+> armó a partir del enunciado. Si la guía trae uno distinto, conviene
+> reemplazarlo.
+
+## Estructura
+
+```text
+<root>/raw/          entrada; nunca se sube
+<root>/lake/         year=AAAA/month=MM/day=DD/service=<svc>/part-*.parquet
+<root>/quarantine/   líneas inválidas con el motivo (quarantine-<fecha>-<id>.jsonl)
+<root>/processed/    RAW ya procesado (solo con --keep-processed)
+```
+
+| Archivo | Qué hace |
+|---|---|
+| `lakelib.py` | Contrato de entrada, esquema Parquet, normalización de rutas, política, hash, utilidades |
+| `redaction_policy.json` | Campos permitidos por endpoint y llaves prohibidas |
+| `collector.py` | RAW → Parquet |
+| `compact.py` | Une los archivos pequeños de cada partición |
+| `report.py` | Archivos, filas y tamaños por partición |
+| `upload.py` | Sube `lake/` a S3 |
+| `queries.py` | Consultas DuckDB |
+| `generate_requests.py` | RAW de ejemplo con trazas realistas (base del simulador) |
+| `tests/` | pytest |
+
+## Contrato de entrada
+
+Se confirmó leyendo los middlewares reales:
+`Autenticacion/src/middlewares/datalakeLog.js`,
+`Inscripciones/src/middlewares/datalakeLog.js`,
+`Modulo-Estudiantes-main/src/middlewares/datalakeLog.ts`,
+`materias_services-main/.../datalake/DatalakeLogFilter.java` y
+`Lab-3-ApiGateway-S_D/.../datalake/RegistroPeticionesFilter.java`.
+
+```text
+DLK {"ts":"2026-11-16T13:01:56.845Z","service":"gateway","instance":"ip-10-0-1-11","trace_id":"0bc9e7479e998f1a","method":"POST","path":"/api/inscripciones","query":null,"status":409,"latency_ms":43,"user_id":"1043","role":"ADMIN","idempotency_key":"…","error_type":"CupoAgotado","request_body":{"estudianteId":"…","cursoId":"6","periodo":"2027-1"}}
+```
+
+Lo que los módulos hacen y que afecta al colector:
+
+- `ts` es la hora de **llegada** (UTC con ms) y el archivo horario se elige por esa hora.
+- `service` es uno de `gateway`, `auth`, `estudiantes`, `materias` o `inscripciones`.
+- `request_body` es un objeto JSON, `"<no-json>"` (multipart/binario),
+  `"<omitido>"` (login y registro; en el gateway, todo `/api/auth/**`),
+  `"<demasiado-grande>"` (más de 16 KB) o `null` (sin cuerpo).
+- En el login, el gateway registra `user_id = null` porque todavía no hay JWT.
+  Quien registra el usuario es **auth** (sale del token que emite). Por eso el
+  primer paso del embudo (q3) se mide sobre auth.
+- Un 401 del login reenviado por el gateway queda con `error_type = null` (el
+  módulo responde `{message}` sin `errorType`). En auth sí aparece `CredencialesInvalidas`.
+- El gateway registra los preflight `OPTIONS`; el colector los descarta.
+- Inscripciones escribe por stderr sus propios eventos en JSON (`{"evento": ...}`).
+  Si se capturan con `2>&1`, el colector los cuenta como ruido: una línea JSON
+  sin prefijo solo se toma como DLK si trae campos del contrato (`service`,
+  `method`, `path` o `status`).
+
+## Scripts
+
+### collector.py
+
+```bash
+python collector.py --root datalake                       # borra el RAW procesado
+python collector.py --root datalake --chunk-rows 300 --keep-processed
+python collector.py --root datalake --min-age-seconds 0   # no esperar (pruebas)
+```
+
+- Lee `raw/*.jsonl` y `raw/*.jsonl.gz`. Acepta líneas con o sin `DLK `. Ignora el
+  ruido. Salta los archivos modificados hace menos de `--min-age-seconds`
+  (por defecto 120), porque todavía se están escribiendo.
+- **Validación**: son obligatorios `ts`, `service`, `instance`, `trace_id`,
+  `method`, `path`, `status` y `latency_ms`, con su tipo. `ts` debe ser
+  ISO-8601 con zona. `status` debe ser un entero entre 100 y 599. `service` debe
+  cumplir `^[a-z][a-z0-9_-]{0,31}$`, porque se usa como nombre de carpeta.
+  `query`, `user_id`, `role`, `idempotency_key` y `error_type` son texto o null
+  (un `user_id` numérico se acepta y se pasa a texto). `request_body` debe ser
+  un objeto, un marcador conocido o null. Lo que no cumple va a `quarantine/`
+  con `source_file`, `line_no`, `reason` y la línea original.
+- **route**: los segmentos de 24 hex (ObjectId), numéricos o UUID pasan a `:id`.
+  Además se quitan la query y las barras repetidas o finales, y todo queda en
+  minúsculas.
+- **Limpieza**: ver [Política de redacción](#política-de-redacción). Se agrega
+  `body_kind` (`json | binario | omitido | demasiado_grande | vacio`) y
+  `request_body` se guarda como texto JSON con las llaves ordenadas (null si no
+  es `json`). La **query** también se limpia: el valor de los parámetros con
+  llave prohibida (`?nombre=`, `?ciudad=`, `?correo=`...) y cualquier valor con
+  forma de correo pasan a `<redactado>`.
+- **Usuario**: `user_hash = sha256(DLK_HASH_SALT + user_id)[:16]`. El `user_id`
+  original no se guarda. Si falta `DLK_HASH_SALT`, se avisa por stderr y se usa
+  una sal fija de desarrollo.
+- **Escritura**: esquema fijo (abajo). Partición por `year/month/day` (tomados
+  del `ts`, en UTC) y `service`, en archivos `part-<uuid>.parquet` de hasta
+  `--chunk-rows` filas (zstd), ordenados por `ts`. Primero se escribe en
+  `.tmp-*` y solo al final se renombra. El RAW se borra o se mueve únicamente
+  si todo quedó escrito.
+
+| Columna | Tipo | | Columna | Tipo |
+|---|---|---|---|---|
+| ts | timestamp[ms, UTC] | | user_hash | string |
+| instance | string | | role | string |
+| trace_id | string | | idempotency_key | string |
+| method | string | | error_type | string |
+| path | string | | body_kind | string |
+| route | string | | request_body | string (JSON) |
+| query | string | | status | int16 |
+| latency_ms | int64 | | | |
+
+`year`, `month`, `day` y `service` **no** se guardan dentro del archivo: salen de
+la ruta de la partición (hive). Así ni DuckDB ni Athena ven la columna dos veces.
+
+### compact.py
+
+```bash
+python compact.py --root datalake                    # días anteriores a hoy (UTC)
+python compact.py --root datalake --today 2026-11-19
+```
+
+En cada partición de un día **anterior** a `--today` que tenga más de un
+archivo, junta todo en `part-compact-<hash>.parquet`, ordenado por `ts`, y borra
+los archivos pequeños. El hash sale de los nombres y tamaños de los archivos de
+entrada. Es idempotente: una partición con un solo archivo no se toca, y si
+llegan datos tardíos a un día ya compactado, la siguiente corrida los une con el
+compactado anterior.
+
+### report.py
+
+```bash
+python report.py --root datalake
+```
+
+Muestra, por partición y en total, los archivos, las filas (leídas de los
+metadatos Parquet), el tamaño total y el tamaño medio por archivo.
+
+### upload.py
+
+```bash
+export AWS_ACCESS_KEY_ID=... AWS_SECRET_ACCESS_KEY=... AWS_SESSION_TOKEN=... AWS_REGION=us-east-1
+python upload.py --root datalake --cloud aws --bucket mi-lago --dry-run
+python upload.py --root datalake --cloud aws --bucket mi-lago --prefix dlk
+python upload.py --root datalake --cloud aws --bucket mi-lago --prefix dlk --prune
+```
+
+- Sube **solo** `lake/**/*.parquet` a `s3://B/[P/]year=.../month=.../day=.../service=.../`.
+  El plan se arma recorriendo únicamente `lake/`, así que `raw/`, `quarantine/`
+  y `processed/` nunca entran. Los temporales `.tmp-*` y los enlaces que salen
+  del lago se ignoran.
+- Las credenciales se toman **solo** de las variables de entorno
+  `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_SESSION_TOKEN` (opcional,
+  necesaria en AWS Academy) y `AWS_REGION`. No se leen de argumentos ni de `~/.aws`.
+- Si el objeto ya existe con el mismo tamaño, no se vuelve a subir (los nombres
+  son únicos e inmutables).
+- `--prune` borra en el bucket los objetos de las **particiones locales** que ya
+  no existen localmente, por ejemplo los pequeños que reemplazó `compact.py`.
+  No toca prefijos de particiones que no están en el disco.
+- `--dry-run` muestra qué subiría o borraría. Sin credenciales, lista todo lo
+  que subiría y avisa que `--prune` necesita credenciales para listar el bucket.
+- `--cloud azure|gcp|ibm`: la opción se acepta, pero responde "no implementado"
+  (código de salida 2).
+
+### queries.py
+
+```bash
+python queries.py --root datalake                          # q1..q9
+python queries.py --root datalake --only q7
+python queries.py --root datalake --desde 2026-11-16 --hasta 2026-11-16
+python queries.py --root datalake --trace 0bc9e7479e998f1a
+python queries.py --root datalake --export export/         # un CSV por consulta
+```
+
+Usa DuckDB sobre `lake/` con `hive_partitioning=true` y `SET TimeZone='UTC'`.
+`--desde` y `--hasta` son fechas UTC inclusivas y también podan particiones.
+
+| | Consulta |
+|---|---|
+| q1 | Rutas más usadas en el **gateway**: method, route, peticiones, p50 y p95 de latencia |
+| q2 | Códigos de estado y error_type por servicio y ruta |
+| q3 | Embudo por `user_hash`: login 200 → GET de `/api/materias*` o `/api/cursos*` en el gateway → `POST /api/inscripciones` 201 en el gateway (los pasos 2 y 3 cuentan desde el primer login) |
+| q4 | Latencia p50/p95, % 4xx y % 5xx por servicio |
+| q5 | Peticiones por hora del día (UTC): en el gateway y líneas de todos los servicios |
+| q6 | Ranking de error_type (total, en el gateway y servicios donde aparece) |
+| q7 | Último cupo: por `cursoId` (del request_body) y minuto, `POST /api/inscripciones` 201 frente a 409 `CupoAgotado` en el gateway (minutos con al menos un 409) |
+| q8 | Idempotency-Key repetidas en el gateway, con la secuencia de estados y error_type |
+| q9 | Privacidad: filas cuyo request_body contenga password, clave, token, authorization, correo, email, telefono, documento o `@`; filas cuya query tenga un valor sensible sin redactar; columna `user_id` en el lago. **Esperado: 0.** Lo dice explícitamente y, si falla, sale con código 1 |
+
+`--trace ID` lista todas las líneas de ese trace_id ordenadas por ts (ts,
+service, method, route, status, latency_ms, error_type).
+
+### generate_requests.py
+
+```bash
+python generate_requests.py --root datalake --start 2026-11-16 --days 3 --seed 7 [--users 300]
+```
+
+Genera RAW con el **mismo** formato que los middlewares. Mitad de las líneas
+llevan el prefijo `DLK ` y mitad no. Hay ~2 % de ruido (morgan, Spring y eventos
+JSON de Inscripciones) y exactamente 2 líneas inválidas: una cortada y otra con
+`status` como texto y sin `trace_id`. Con la misma `--seed` se obtienen los
+mismos archivos byte a byte. El `mtime` de cada archivo es el fin de su hora,
+para que el colector no lo salte por `--min-age-seconds`.
+
+Cómo está armado, pensando en el simulador del semestre:
+
+| Pieza | Qué es |
+|---|---|
+| `build_world()` | Población: programas, materias, docentes, 30 cursos con cupo y popularidad tipo Zipf (los 4 más pedidos tienen 18-24 cupos), estudiantes (4 % INACTIVO) y usuarios (30 % ADMIN, 70 % ESTUDIANTE) |
+| `Call` + `render()` | Árbol de llamadas → líneas DLK con el mismo trace_id. Los hijos van en serie o en paralelo y la latencia del padre los contiene |
+| `ACTIONS` | Catálogo `nombre → función(world, user) → [Call...]` (abajo) |
+| `session_estudiante` / `session_admin` | Generadores: login y luego acciones, decidiendo según el resultado (reintento con la misma clave tras un 503, doble clic, otro curso si se agotó el cupo, re-login tras TokenInvalido) |
+| `simulate()` | Motor con un heap: todas las sesiones corren en orden temporal global, así el cupo se consume en el orden real |
+| `RawWriter` | Un archivo por `<service>-<instance>-AAAAMMDD-HH.jsonl`, con las líneas ordenadas por fin de respuesta (como las escribe el middleware) |
+
+Trazas del catálogo, entre otras:
+
+| Acción | Líneas |
+|---|---|
+| `inscribir` | gateway POST /api/inscripciones → inscripciones POST → (estudiantes GET /api/estudiantes/:id ‖ materias GET /api/materias/cursos/:id) → materias POST .../reservar-cupo. Resultados: 201, 409 CupoAgotado, 409 InscripcionDuplicada, 422 EstudianteInactivo/CursoInactivo/ValidacionFallida/IdempotencyKeyReutilizada, 503 ServicioNoDisponible (Materias no responde y no hay línea suya), y repetición 201 por Idempotency-Key |
+| `login` | gateway (`<omitido>`, sin usuario) → auth (`<omitido>`, con usuario). 6 % de 401 |
+| `subir_foto` | gateway → estudiantes, `<no-json>`, 15 % de 422 FotografiaFormatoInvalido |
+| `detalle_curso` / `detalle_estudiante` | gateway → materias + inscripciones + estudiantes |
+| `cancelar` | gateway DELETE → inscripciones → materias liberar-cupo (libera un cupo: aparece en q7 como un 201 tardío) |
+| `listar_*` / `ver_curso` | Caché del gateway: con un acierto (TTL 120 s) solo queda la línea del gateway |
+| `crear_estudiante` | Cuerpo con nombre, correo, contacto... (para comprobar la limpieza) |
+| `buscar_estudiantes` | `?ciudad=...&nombre=...` (para comprobar la limpieza de la query) |
+| `token_expirado` / `estudiante_intenta_inscribir` / `modulo_caido` | Solo la línea del gateway: 401 TokenInvalido, 403 AccesoDenegado, 502 ModuloNoDisponible |
+| (preflight) | OPTIONS antes del 35 % de los POST/PUT/DELETE |
+
+El primer día, a las 13:00 UTC (8:00 en Colombia), se simula la **apertura de
+inscripciones**: el 85 % de los ADMIN entra en los primeros 12 minutos y se
+concentra en los cursos más pedidos. Eso produce la contienda por el último
+cupo que se ve en q7.
+
+## Política de redacción
+
+`redaction_policy.json`:
+
+```json
+{"permitidos": {"<MÉTODO> <ruta normalizada>": [campos]}, "prohibidos": [...], "prohibidos_si_contiene": [...]}
+```
+
+Cómo se aplica, en este orden:
+
+1. Se toman del cuerpo solo los campos listados para `"<method> <route>"`. Un
+   endpoint que no está en la política queda con cuerpo vacío (`{}`).
+2. En cualquier nivel (incluidos objetos y listas dentro de un campo permitido)
+   se elimina toda llave prohibida. La comparación ignora mayúsculas, `_` y `-`:
+   `fecha_nacimiento` equivale a `fechaNacimiento`. `prohibidos_si_contiene`
+   también atrapa variantes como `nuevaClave`, `refresh_token` o
+   `correoInstitucional`. Lo prohibido gana sobre lo permitido.
+3. Todo texto que tenga forma de correo pasa a `<redactado>`.
+
+Criterio: guardar el **mínimo necesario para analizar**. Sí entran ids y datos
+de negocio. Nunca entran datos personales ni secretos. Los textos libres
+tampoco, porque pueden traer cualquier cosa.
+
+Endpoints con cuerpo, sacados de las rutas reales de los 5 repos (el gateway
+reenvía las mismas rutas de los módulos):
+
+| Endpoint | Campos permitidos | Razón |
+|---|---|---|
+| `POST /api/auth/login` | — | El cuerpo trae usuario y clave; los módulos ya lo registran `<omitido>` |
+| `POST /api/estudiantes` | programa, programaId, estado | El cuerpo real trae nombre, apellido, correo, fecha_nacimiento y contacto{telefono, direccion, ciudad}: todo personal. Solo el programa y el estado sirven para el análisis |
+| `PUT /api/estudiantes/:id` | programa, programaId, estado | Igual (cambios de estado ACTIVO/INACTIVO) |
+| `POST /api/estudiantes/:id/fotografia` | — | Multipart: siempre llega `<no-json>` |
+| `POST /api/estudiantes/programas`, `PUT .../programas/:id` | codigo, facultad | El `nombre` del programa no es personal, pero la regla global prohíbe `nombre` y el código basta |
+| `POST /api/estudiantes/documentos`, `PUT .../documentos/:id` | tipo, estudiante, estudianteId | `numero` es el número de documento: nunca entra |
+| `POST /api/materias`, `PUT /api/materias/:id` | creditos, programa, programaId | `nombre` y `descripcion` (texto libre) quedan fuera; el id va en la ruta |
+| `POST /api/materias/:id/contenido-tematico` | — | Multipart (PDF) |
+| `POST /api/materias/cursos`, `PUT .../cursos/:id` | materiaId, docenteId, periodo, cupo, modalidad, estado | Necesarios para analizar oferta y cupos. `horario` y `aula` quedan fuera por mínimo necesario (ver "Para revisar") |
+| `POST /api/materias/docentes`, `PUT .../docentes/:id` | especialidad, activo | nombres, apellidos y correoInstitucional son personales |
+| `POST /api/inscripciones`, `PUT /api/inscripciones/:id` | estudianteId, cursoId, periodo, estado | Necesarios para el embudo, q7 (cursoId) y la idempotencia |
+| `POST /api/inscripciones/:id/notas`, `PUT .../notas/:id` | tipo, valor | Datos académicos de negocio, ligados a un id seudónimo |
+| `POST /api/inscripciones/:id/historial`, `PUT .../historial/:id` | estadoAnterior, estadoNuevo | `motivo` es texto libre: fuera |
+
+No necesitan entrada en la política porque no llevan cuerpo: los GET, los
+DELETE, `POST /api/materias/cursos/:id/reservar-cupo`, `.../liberar-cupo`,
+`GET /api/estudiantes/:id/detalle`, `GET /api/cursos/:id/detalle` y
+`/api/cache/estadisticas` del gateway.
+
+**Prohibidos en cualquier nivel:** nombre, nombres, apellido, apellidos, correo,
+correoInstitucional, email, telefono, celular, direccion, ciudad, contacto,
+fechaNacimiento, fecha_nacimiento, documento, numero, numeroDocumento, usuario,
+username, password, contrasena, clave, token, accessToken, refreshToken,
+authorization y secret. **Prohibidos si la llave contiene:** password,
+contrasena, clave, token, authorization, secret, correo y email.
+
+## Práctica
+
+```bash
+pip install -r requirements.txt
+python generate_requests.py --root datalake --start 2026-11-16 --days 3 --seed 7
+python collector.py --root datalake --chunk-rows 300 --keep-processed
+python report.py --root datalake
+python compact.py --root datalake --today 2026-11-19
+python report.py --root datalake
+python queries.py --root datalake
+```
+
+Salida obtenida (seed 7, sin `DLK_HASH_SALT`):
+
+```text
+RAW generado en datalake/raw
+  archivos: 466  líneas DLK: 20767 (con prefijo: 10331)  trazas: 8040
+  ruido: 421  inválidas: 2
+  por servicio: auth=1154, estudiantes=3112, gateway=8040, inscripciones=2674, materias=5787
+
+Resumen del colector
+  Archivos RAW leídos                              466
+  Líneas válidas                                   19849
+  Líneas inválidas (a cuarentena)                  2
+  OPTIONS (preflight) descartadas                  918
+  Líneas que no son DLK (ignoradas)                421
+  Archivos Parquet escritos                        75
+  RAW procesado: movido a processed/
+```
+
+`report.py` antes de compactar: 75 archivos, 19849 filas, 895.1 KB, 11.9 KB por
+archivo. Después: 15 archivos (uno por partición), 19849 filas, 522.7 KB,
+34.8 KB por archivo. Al correr `compact.py` otra vez, no compacta ninguna
+partición.
+
+```text
+== q9: Verificación de privacidad (esperado: 0)
+request_body con password/clave/token/authorization/correo/email/telefono/documento o @  0
+query con valor sensible sin redactar o @                                                0
+columna user_id en el lago                                                               0
+q9 OK: todas las verificaciones dan 0 (resultado esperado: 0).
+
+== Traza 0bc9e7479e998f1a (5 líneas)
+ts_utc                   service        method  route                                   status  latency_ms  error_type
+2026-11-16 13:01:56.845  gateway        POST    /api/inscripciones                      409     43          CupoAgotado
+2026-11-16 13:01:56.847  inscripciones  POST    /api/inscripciones                      409     37          CupoAgotado
+2026-11-16 13:01:56.849  materias       GET     /api/materias/cursos/:id                200     10          -
+2026-11-16 13:01:56.850  estudiantes    GET     /api/estudiantes/:id                    200     13          -
+2026-11-16 13:01:56.865  materias       POST    /api/materias/cursos/:id/reservar-cupo  409     9           CupoAgotado
+```
+
+En una máquina real conviene definir la sal antes de recolectar:
+`export DLK_HASH_SALT=<valor secreto y estable>`. Si la sal cambia, los
+`user_hash` de días distintos dejan de coincidir.
+
+## Tests
+
+```bash
+python -m pytest -q
+```
+
+Cubren la normalización de rutas, la limpieza (las llaves prohibidas nunca
+pasan en ningún endpoint de la política, ni anidadas en objetos o listas, ni
+dentro de un campo permitido), la limpieza de la query, el hash de usuario y la
+sal, la cuarentena (JSON cortado, tipos, obligatorios, `ts` mal formado,
+marcador desconocido, `service` con `../`), el ruido y los OPTIONS, el esquema
+y la ausencia de `user_id`, `.gz`, `--chunk-rows`, `--keep-processed`,
+`--min-age-seconds`, la compactación idempotente y con datos tardíos,
+`upload --dry-run` sin `raw/`, `quarantine/` ni `processed/`, `--prune` con un
+S3 falso, la reproducibilidad del generador, q9 = 0 sobre datos generados y
+`--trace` reconstruyendo una inscripción en 4 servicios.
+
+## Decisiones y límites
+
+- **Duplicados**: si el colector se interrumpe después de renombrar los Parquet
+  y antes de borrar el RAW, al volver a correrlo se duplican esas filas. Se
+  puede deduplicar en las consultas por (trace_id, service, ts, method, path).
+- **Cuarentena**: guarda la línea original para poder diagnosticarla, y esa
+  línea puede traer datos personales. Por eso `upload.py` nunca la sube y
+  conviene purgarla periódicamente.
+- **path**: se conserva junto a `route`. Solo contiene ids (ObjectId o
+  numéricos), no datos personales.
+- **Memoria**: el colector acumula por partición hasta `--chunk-rows` filas;
+  con el valor por defecto (50 000) el consumo queda acotado.
