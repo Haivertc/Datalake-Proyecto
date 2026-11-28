@@ -1,0 +1,7 @@
+1_generate.txt: 229 s
+RAW: 857.9 MB
+2_collector.txt: 694 s
+3_report_antes.txt: 463 s
+4_compact.txt: 146 s
+5_report_despues.txt: 19 s
+listo

@@ -76,6 +76,8 @@ Las guías del profesor están en `docs/`:
 | `upload.py` | Sube `lake/` a S3 |
 | `queries.py` | Consultas DuckDB |
 | `generate_requests.py` | RAW de ejemplo con trazas realistas (base del simulador) |
+| `generate_semestre.py` | Simulador del semestre (paso 7): seis meses, unos 3000 estudiantes, picos de inscripción. Supuestos en [SUPUESTOS.md](SUPUESTOS.md) |
+| `analisis_semestre.py` | Verifica los picos y las épocas sobre el lago simulado |
 | `tests/` | pytest |
 
 ## Contrato de entrada
@@ -273,17 +275,38 @@ JSON de Inscripciones) y exactamente 2 líneas inválidas: una cortada y otra co
 mismos archivos byte a byte. El `mtime` de cada archivo es el fin de su hora,
 para que el colector no lo salte por `--min-age-seconds`.
 
-Es el punto de partida del simulador del paso 7 (guía, sección 10). Ese
-simulador será un script propio, `generate_semestre.py`, que todavía no está en
-el repo. Se llamará como lo muestra la guía, y sus datos pasan por el mismo
-camino que los reales:
+Es el punto de partida del simulador del paso 7 (guía, sección 10).
+
+### generate_semestre.py
 
 ```bash
-python generate_semestre.py --root datalake_sim --start 2026-02-01 --days 181 --students 3000 --seed 42
-python collector.py --root datalake_sim
-python compact.py --root datalake_sim --today 2026-08-01
+python generate_semestre.py --root datalake_sim --start 2026-02-01 --days 181 --students 3000 --seed 42 [--scale 1.0]
+python collector.py --root datalake_sim --min-age-seconds 0
+python compact.py --root datalake_sim --today 2026-08-02
+python analisis_semestre.py --root datalake_sim
 python upload.py --root datalake_sim --cloud aws --bucket logs-datalake --prefix simulado --prune
 ```
+
+Simula el semestre del 1 de febrero al 31 de julio. El calendario está definido
+en hora de Colombia: preinicio, ventana de inscripción con apertura el lunes 9
+a las 08:00 y repunte el viernes 13, adición y cancelación, clases, tres semanas
+de parciales, Semana Santa y cierre.
+
+Usa la población, las trazas y `RawWriter` de `generate_requests.py`. Lleva el
+estado de los cupos, de modo que el 201 o el 409 salen de ese estado. Además, la
+latencia, los 503/502 y las réplicas dependen de la carga del minuto.
+
+Escribe RAW día por día (nunca Parquet): los datos entran al lago por
+`collector.py`, como los reales. `--scale 0.05` reduce el volumen sin cambiar la
+forma.
+
+Los parámetros están en `PARAMS`, al inicio del script, y el porqué de cada uno
+en [SUPUESTOS.md](SUPUESTOS.md). Las salidas de la corrida completa quedan en
+`evidencias/simulacion/`.
+
+Si la raíz ya tiene RAW sin procesar, el script se niega a correr, para no
+mezclar dos simulaciones. Los datos simulados van en su propia carpeta
+(`datalake_sim/`, ignorada por git) y se suben con `--prefix simulado`.
 
 Cómo está armado `generate_requests.py`, pensando en ese simulador:
 

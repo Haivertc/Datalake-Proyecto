@@ -1,0 +1,11 @@
+$ python compact.py --root datalake_sim --today 2026-08-02
+Compactación
+  2026-08-01 service=auth: 5 archivos -> part-compact-0c0cb30af608.parquet
+  2026-08-01 service=estudiantes: 4 archivos -> part-compact-7bc935a35eb6.parquet
+  2026-08-01 service=gateway: 10 archivos -> part-compact-9d3c7780cfef.parquet
+  2026-08-01 service=inscripciones: 5 archivos -> part-compact-780f4971617a.parquet
+  2026-08-01 service=materias: 8 archivos -> part-compact-70c204c5f12f.parquet
+  Particiones revisadas: 910
+  Particiones compactadas: 5
+  Archivos unidos: 32
+  Omitidas (día de --today o posterior): 0

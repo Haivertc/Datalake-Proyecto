@@ -1,0 +1,25 @@
+$ python queries.py --root datalake_sim --only q1
+
+== q1: Rutas más usadas (gateway)
+method  route                                   peticiones  p50_ms  p95_ms
+------  --------------------------------------  ----------  ------  ------
+POST    /api/auth/login                         179414      73.0    108.0 
+GET     /api/inscripciones                      161471      17.0    37.0  
+GET     /api/materias/:id/contenido-tematico    122711      16.0    29.0  
+GET     /api/inscripciones/:id                  107594      17.0    33.0  
+GET     /api/estudiantes/:id/detalle            97305       146.0   258.0 
+GET     /api/materias/cursos/:id                92319       18.0    33.1  
+POST    /api/inscripciones                      38558       53.0    2702.0
+GET     /api/materias                           33585       15.0    27.0  
+GET     /api/materias/cursos                    29684       3.0     24.0  
+GET     /api/cursos/:id/detalle                 13207       59.0    137.0 
+DELETE  /api/inscripciones/:id                  11250       31.0    74.0  
+POST    /api/inscripciones/:id/notas            9960        16.0    34.0  
+GET     /api/estudiantes                        2682        15.0    31.0  
+POST    /api/inscripciones/:id/historial        1634        17.0    39.3  
+POST    /api/estudiantes/:id/fotografia         1383        136.0   239.0 
+POST    /api/estudiantes/documentos             709         15.0    29.6  
+GET     /api/estudiantes/:id                    639         1004.0  1006.0
+PUT     /api/estudiantes/:id                    460         3.0     5.0   
+POST    /api/materias/cursos/:id/reservar-cupo  445         4.0     5.0   
+PUT     /api/inscripciones/:id                  407         4.0     6.7   

@@ -1,0 +1,22 @@
+$ python generate_semestre.py --root datalake_sim --start 2026-02-01 --days 181 --students 3000 --seed 42
+Población: 3000 estudiantes, 120 docentes (rol ADMIN), 10 administradores, 150 cursos
+Cupos: 13221 en total para una demanda de 12007 inscripciones; los 20 cursos más pedidos tienen 1326 cupos para una demanda esperada de ~5374
+  2026-02-01 preinicio        1959 líneas  (acumulado      1959,    0.5 s)
+  2026-02-09 inscripcion    136004 líneas  (acumulado    175108,   14.4 s)
+  2026-02-16 adicion         25195 líneas  (acumulado    314826,   25.5 s)
+  2026-03-03 clases          16656 líneas  (acumulado    600352,   51.4 s)
+  2026-03-18 clases          18191 líneas  (acumulado    810404,   70.1 s)
+  2026-04-02 semana_santa     1737 líneas  (acumulado   1102907,   91.1 s)
+  2026-04-17 clases          15182 líneas  (acumulado   1283962,  105.8 s)
+  2026-05-02 clases           5706 líneas  (acumulado   1484963,  121.3 s)
+  2026-05-17 clases           5181 líneas  (acumulado   1829747,  144.6 s)
+  2026-06-01 clases          17439 líneas  (acumulado   2040322,  160.9 s)
+  2026-06-16 parciales       46066 líneas  (acumulado   2304346,  180.1 s)
+  2026-07-01 cierre          17364 líneas  (acumulado   2601364,  200.7 s)
+  2026-07-16 cierre          10393 líneas  (acumulado   2770523,  214.7 s)
+  2026-07-31 cierre           2145 líneas  (acumulado   2844787,  223.1 s)
+RAW generado en datalake_sim\raw
+  líneas: 2844787  archivos: 25783  tamaño: 857.9 MB  tiempo: 223.1 s
+  por servicio: auth=179414, estudiantes=172596, gateway=988858, inscripciones=440622, materias=1063297
+  por época: preinicio=39104, inscripcion=250527, adicion=265926, clases=1328330, parciales=690039, semana_santa=10074, cierre=260787
+  pico: 1430 POST /api/inscripciones por minuto el 2026-02-09 08:03 (hora Colombia)

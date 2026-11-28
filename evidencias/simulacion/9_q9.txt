@@ -1,0 +1,9 @@
+$ python queries.py --root datalake_sim --only q9
+
+== q9: Verificación de privacidad (esperado: 0)
+verificacion                                                                             filas
+---------------------------------------------------------------------------------------  -----
+request_body con password/clave/token/authorization/correo/email/telefono/documento o @  0    
+query con valor sensible sin redactar o @                                                0    
+columna user_id en el lago                                                               0    
+q9 OK: todas las verificaciones dan 0 (resultado esperado: 0). No hay datos sensibles ni columna user_id en el lago.

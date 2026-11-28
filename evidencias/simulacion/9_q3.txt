@@ -1,0 +1,8 @@
+$ python queries.py --root datalake_sim --only q3
+
+== q3: Embudo de inscripción (usuarios distintos por user_hash)
+paso                            usuarios  pct_paso_anterior  pct_del_login
+------------------------------  --------  -----------------  -------------
+1. login 200                    3130                         100.0        
+2. consulta materias o cursos   3130      100.0              100.0        
+3. POST /api/inscripciones 201  2906      92.8               92.8         
