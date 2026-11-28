@@ -1,0 +1,501 @@
+{
+  "titulo": "Semestre simulado 2026-1",
+  "datos_simulados": true,
+  "fuente": {
+    "lago": "datalake_sim/lake",
+    "formato": "Parquet particionado year=/month=/day=/service= (hive)",
+    "motor": "DuckDB, SET TimeZone='UTC'"
+  },
+  "zona_horaria_vistas": "America/Bogota (UTC-5): fechas y horas de las vistas en hora de Colombia",
+  "rango": {
+    "desde_utc": "2026-02-01T11:35:51.235000+00:00",
+    "hasta_utc": "2026-08-01T04:40:03.048000+00:00",
+    "desde_cot": "2026-02-01T06:35:51.235000",
+    "hasta_cot": "2026-07-31T23:40:03.048000"
+  },
+  "filas_totales": 2761526,
+  "lago": {
+    "particiones": 910,
+    "archivos": 910,
+    "bytes": 62950404
+  },
+  "generado_en_utc": "2026-11-28T05:37:56+00:00",
+  "simulador": {
+    "script": "generate_semestre.py",
+    "start": "2026-02-01",
+    "days": 181,
+    "students": 3000,
+    "seed": 42,
+    "scale": 1.0,
+    "generado_en": "2026-11-28T05:30:03+00:00",
+    "params": {
+      "periodo": "2026-1",
+      "poblacion": {
+        "estudiantes": 3000,
+        "docentes": 120,
+        "admins": 10,
+        "cursos": 150,
+        "materias": 60,
+        "programas": 8,
+        "inscripciones_objetivo": [
+          3,
+          5
+        ],
+        "estudiantes_inactivos": 0.03
+      },
+      "cursos": {
+        "zipf": 0.7,
+        "top_n": 20,
+        "cupo_top": [
+          50,
+          80
+        ],
+        "cupo_resto": [
+          65,
+          120
+        ]
+      },
+      "hora_colombia": [
+        0.05,
+        0.03,
+        0.02,
+        0.02,
+        0.02,
+        0.05,
+        0.3,
+        1.0,
+        2.0,
+        3.0,
+        3.2,
+        2.6,
+        1.6,
+        1.4,
+        2.0,
+        2.4,
+        2.2,
+        1.8,
+        2.0,
+        3.0,
+        3.4,
+        2.8,
+        1.4,
+        0.4
+      ],
+      "dia_semana": [
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        0.9,
+        0.35,
+        0.3
+      ],
+      "calendario": [
+        [
+          "03-30",
+          "04-05",
+          "semana_santa"
+        ],
+        [
+          "03-23",
+          "03-27",
+          "parciales"
+        ],
+        [
+          "05-04",
+          "05-08",
+          "parciales"
+        ],
+        [
+          "06-15",
+          "06-19",
+          "parciales"
+        ],
+        [
+          "02-01",
+          "02-08",
+          "preinicio"
+        ],
+        [
+          "02-09",
+          "02-15",
+          "inscripcion"
+        ],
+        [
+          "02-16",
+          "02-27",
+          "adicion"
+        ],
+        [
+          "07-01",
+          "07-31",
+          "cierre"
+        ],
+        [
+          "02-28",
+          "06-30",
+          "clases"
+        ]
+      ],
+      "apertura": {
+        "fecha": "02-09",
+        "hora": 8,
+        "participacion": 0.85,
+        "rapidos": 0.5,
+        "tau_rapidos_min": 4,
+        "tau_resto_min": 45,
+        "max_horas": 3
+      },
+      "repunte": {
+        "fecha": "02-13",
+        "desde_hora": 14,
+        "hasta_hora": 18,
+        "participacion": 0.6
+      },
+      "capacidad_por_min": {
+        "gateway": 3000,
+        "auth": 900,
+        "estudiantes": 1500,
+        "materias": 2000,
+        "inscripciones": 700
+      },
+      "carga": {
+        "k_latencia": 1.5,
+        "ruido_sigma": 0.08,
+        "p503_base": 0.002,
+        "umbral_503": 1.0,
+        "pendiente_503": 0.3,
+        "max_503": 0.4,
+        "umbral_502": 1.3,
+        "pendiente_502": 0.08,
+        "max_502": 0.1,
+        "umbral_replicas": 0.4
+      },
+      "replicas_pico": {
+        "gateway": [
+          "ip-10-0-1-11",
+          "ip-10-0-2-12",
+          "ip-10-0-3-13",
+          "ip-10-0-4-14"
+        ],
+        "inscripciones": [
+          "ip-10-0-1-51",
+          "ip-10-0-2-52",
+          "ip-10-0-3-53"
+        ]
+      },
+      "epocas": {
+        "preinicio": {
+          "sesiones_semana": {
+            "ESTUDIANTE": 1.2,
+            "DOCENTE": 1,
+            "ADMIN": 8
+          },
+          "acciones": [
+            2,
+            5
+          ],
+          "mezcla": {
+            "ESTUDIANTE": {
+              "listar_materias": 3,
+              "listar_cursos": 4,
+              "ver_curso": 4,
+              "detalle_curso": 2,
+              "detalle_estudiante": 1,
+              "descargar_pdf": 0.5,
+              "token_expirado": 0.1,
+              "estudiante_escritura_prohibida": 0.1
+            },
+            "DOCENTE": {
+              "detalle_curso_propio": 3,
+              "lista_inscritos": 2,
+              "listar_cursos": 1
+            },
+            "ADMIN": {
+              "crear_estudiante": 3,
+              "crear_documento": 2,
+              "subir_foto": 2,
+              "actualizar_curso": 2,
+              "buscar_estudiantes": 2,
+              "listar_cursos": 1
+            }
+          }
+        },
+        "inscripcion": {
+          "sesiones_semana": {
+            "ESTUDIANTE": 3,
+            "DOCENTE": 1,
+            "ADMIN": 8
+          },
+          "acciones": [
+            2,
+            6
+          ],
+          "mezcla": {
+            "ESTUDIANTE": {
+              "listar_cursos": 3,
+              "ver_curso": 3,
+              "detalle_curso": 1.5,
+              "mis_inscripciones": 3,
+              "inscribir": 5,
+              "token_expirado": 0.1
+            },
+            "DOCENTE": {
+              "detalle_curso_propio": 3,
+              "lista_inscritos": 2,
+              "listar_cursos": 1
+            },
+            "ADMIN": {
+              "inscribir_por_estudiante": 3,
+              "cancelar": 1,
+              "buscar_estudiantes": 2,
+              "detalle_curso": 2,
+              "actualizar_curso": 1
+            }
+          }
+        },
+        "adicion": {
+          "sesiones_semana": {
+            "ESTUDIANTE": 2.5,
+            "DOCENTE": 1.5,
+            "ADMIN": 8
+          },
+          "acciones": [
+            2,
+            6
+          ],
+          "mezcla": {
+            "ESTUDIANTE": {
+              "mis_inscripciones": 3,
+              "listar_cursos": 2,
+              "ver_curso": 2,
+              "detalle_estudiante": 1,
+              "cancelar": 1,
+              "cambio": 1.2,
+              "inscribir": 2,
+              "token_expirado": 0.1
+            },
+            "DOCENTE": {
+              "detalle_curso_propio": 3,
+              "lista_inscritos": 2,
+              "listar_cursos": 1
+            },
+            "ADMIN": {
+              "inscribir_por_estudiante": 2,
+              "cancelar": 1.5,
+              "buscar_estudiantes": 2,
+              "detalle_curso": 1
+            }
+          }
+        },
+        "clases": {
+          "sesiones_semana": {
+            "ESTUDIANTE": 2.0,
+            "DOCENTE": 2,
+            "ADMIN": 8
+          },
+          "acciones": [
+            2,
+            6
+          ],
+          "mezcla": {
+            "ESTUDIANTE": {
+              "listar_materias": 1,
+              "ver_curso": 2,
+              "mis_inscripciones": 2,
+              "ver_inscripcion": 1.5,
+              "detalle_estudiante": 1.5,
+              "descargar_pdf": 2.5,
+              "cancelar": 0.05,
+              "token_expirado": 0.1,
+              "estudiante_escritura_prohibida": 0.05,
+              "modulo_caido": 0.02
+            },
+            "DOCENTE": {
+              "detalle_curso_propio": 3,
+              "lista_inscritos": 2,
+              "listar_cursos": 1,
+              "registrar_nota_docente": 1
+            },
+            "ADMIN": {
+              "buscar_estudiantes": 3,
+              "subir_foto": 2,
+              "crear_documento": 1,
+              "detalle_estudiante": 2,
+              "crear_materia_grande": 0.02
+            }
+          }
+        },
+        "parciales": {
+          "sesiones_semana": {
+            "ESTUDIANTE": 4.0,
+            "DOCENTE": 5,
+            "ADMIN": 8
+          },
+          "acciones": [
+            3,
+            7
+          ],
+          "mezcla": {
+            "ESTUDIANTE": {
+              "ver_inscripcion": 4,
+              "mis_inscripciones": 3,
+              "detalle_estudiante": 3,
+              "descargar_pdf": 4,
+              "ver_curso": 1,
+              "token_expirado": 0.1
+            },
+            "DOCENTE": {
+              "registrar_nota_docente": 6,
+              "lista_inscritos": 2,
+              "detalle_curso_propio": 1
+            },
+            "ADMIN": {
+              "buscar_estudiantes": 3,
+              "subir_foto": 2,
+              "crear_documento": 1,
+              "detalle_estudiante": 2,
+              "crear_materia_grande": 0.02
+            }
+          }
+        },
+        "semana_santa": {
+          "sesiones_semana": {
+            "ESTUDIANTE": 0.3,
+            "DOCENTE": 0.2,
+            "ADMIN": 1
+          },
+          "acciones": [
+            1,
+            4
+          ],
+          "mezcla": {
+            "ESTUDIANTE": {
+              "listar_materias": 1,
+              "ver_curso": 2,
+              "mis_inscripciones": 2,
+              "ver_inscripcion": 1.5,
+              "detalle_estudiante": 1.5,
+              "descargar_pdf": 2.5,
+              "cancelar": 0.05,
+              "token_expirado": 0.1,
+              "estudiante_escritura_prohibida": 0.05,
+              "modulo_caido": 0.02
+            },
+            "DOCENTE": {
+              "detalle_curso_propio": 3,
+              "lista_inscritos": 2,
+              "listar_cursos": 1
+            },
+            "ADMIN": {
+              "buscar_estudiantes": 3,
+              "subir_foto": 2,
+              "crear_documento": 1,
+              "detalle_estudiante": 2,
+              "crear_materia_grande": 0.02
+            }
+          }
+        },
+        "cierre": {
+          "sesiones_semana": {
+            "ESTUDIANTE": 2.0,
+            "DOCENTE": 4,
+            "ADMIN": 8
+          },
+          "acciones": [
+            2,
+            5
+          ],
+          "caida_progresiva": 0.85,
+          "mezcla": {
+            "ESTUDIANTE": {
+              "ver_inscripcion": 4,
+              "mis_inscripciones": 3,
+              "detalle_estudiante": 2,
+              "descargar_pdf": 0.5
+            },
+            "DOCENTE": {
+              "nota_final": 5,
+              "historial": 3,
+              "lista_inscritos": 1
+            },
+            "ADMIN": {
+              "historial": 2,
+              "buscar_estudiantes": 2,
+              "detalle_estudiante": 2
+            }
+          }
+        },
+        "fuera": {
+          "sesiones_semana": {
+            "ESTUDIANTE": 0.2,
+            "DOCENTE": 0.2,
+            "ADMIN": 1
+          },
+          "acciones": [
+            1,
+            3
+          ],
+          "mezcla": {
+            "ESTUDIANTE": {
+              "listar_materias": 1,
+              "ver_curso": 2,
+              "mis_inscripciones": 2,
+              "ver_inscripcion": 1.5,
+              "detalle_estudiante": 1.5,
+              "descargar_pdf": 2.5,
+              "cancelar": 0.05,
+              "token_expirado": 0.1,
+              "estudiante_escritura_prohibida": 0.05,
+              "modulo_caido": 0.02
+            },
+            "DOCENTE": {
+              "detalle_curso_propio": 3,
+              "lista_inscritos": 2,
+              "listar_cursos": 1
+            },
+            "ADMIN": {
+              "buscar_estudiantes": 3,
+              "subir_foto": 2,
+              "crear_documento": 1,
+              "detalle_estudiante": 2,
+              "crear_materia_grande": 0.02
+            }
+          }
+        }
+      }
+    },
+    "nota": "Escrito después de la corrida con los parámetros del comando registrado en evidencias/simulacion/1_generate.txt (PARAMS sin cambios desde el commit 29e38d5)."
+  },
+  "supuestos_hallazgos": {
+    "margen_capacidad": 0.3,
+    "precio_almacenamiento_usd_gb_mes": 0.023,
+    "retencion_dias_datos_reales": 30,
+    "bytes_por_fila_bd": 500,
+    "minutos_por_cohorte": 30,
+    "ttl_cache_gateway_s": 120,
+    "definicion_hora_pico": "horas (fecha y hora de Colombia) cuyo tráfico del gateway está en el percentil 99 o más",
+    "definicion_dia_pico": "días cuyo tráfico del gateway supera el percentil 95 de los días del semestre"
+  },
+  "archivos": {
+    "trafico_diario.csv": 905,
+    "trafico_horario.csv": 18450,
+    "matriz_semana_hora.csv": 168,
+    "picos_serie_minuto.csv": 632,
+    "picos_resumen.csv": 1,
+    "picos_top_minutos.csv": 10,
+    "mezcla_diaria.csv": 4996,
+    "mezcla_top15.csv": 15,
+    "mezcla_por_epoca.csv": 92,
+    "calidad_resumen.csv": 10,
+    "calidad_horas_pico.csv": 38,
+    "calidad_diaria.csv": 905,
+    "embudo.csv": 6,
+    "capacidad_hora.csv": 3714,
+    "cache_diario.csv": 181,
+    "cupos_por_epoca.csv": 7,
+    "epoca_inscripciones.csv": 7,
+    "base_datos.csv": 3,
+    "lago_particiones.csv": 910
+  }
+}

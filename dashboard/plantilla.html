@@ -1,0 +1,818 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Semestre simulado · Analítica</title>
+<link rel="icon" href="data:,">
+<style>
+.viz-root {
+  color-scheme: light;
+  --page: #f9f9f9; --surface-1: #ffffff; --text-primary: #191919; --text-secondary: #666666;
+  --grid: #e7e7e7; --axis: #c2c2c2; --border: rgba(11,11,11,0.10); --band: #f3f3f3;
+  --s1: #257de0; --s2: #f47230; --s3: #00b894; --s4: #f2a600; --s5: #ee7fac; --other: #a6a6a6;
+  --o1: #1b64be; --o2: #338ced; --o3: #84b9f3;
+  --q0: #cce3fd; --q1: #9dc8f7; --q2: #6aabf1; --q3: #338ced; --q4: #2370cd; --q5: #1757ac; --q6: #0e3d7e;
+  --sim-bg: #191919; --sim-ink: #ffffff; --sim-accent: #f2a600;
+  --wash: rgba(37,125,224,0.10);
+}
+@media (prefers-color-scheme: dark) {
+  :root:where(:not([data-theme="light"])) .viz-root {
+    color-scheme: dark;
+    --page: #0b0b0b; --surface-1: #191919; --text-primary: #efefef; --text-secondary: #9c9c9c;
+    --grid: #303030; --axis: #474747; --border: rgba(255,255,255,0.10); --band: #222222;
+    --s1: #338ced; --s2: #e76624; --s3: #00a888; --s4: #d28e05; --s5: #e24d8b; --other: #6b6b6b;
+    --o1: #1757ac; --o2: #338ced; --o3: #84b9f3;
+    --q0: #0e3d7e; --q1: #1757ac; --q2: #2370cd; --q3: #338ced; --q4: #6aabf1; --q5: #9dc8f7; --q6: #cce3fd;
+    --sim-bg: #f2a600; --sim-ink: #0b0b0b; --sim-accent: #0b0b0b;
+    --wash: rgba(51,140,237,0.14);
+  }
+}
+:root[data-theme="dark"] .viz-root {
+  color-scheme: dark;
+  --page: #0b0b0b; --surface-1: #191919; --text-primary: #efefef; --text-secondary: #9c9c9c;
+  --grid: #303030; --axis: #474747; --border: rgba(255,255,255,0.10); --band: #222222;
+  --s1: #338ced; --s2: #e76624; --s3: #00a888; --s4: #d28e05; --s5: #e24d8b; --other: #6b6b6b;
+  --o1: #1757ac; --o2: #338ced; --o3: #84b9f3;
+  --q0: #0e3d7e; --q1: #1757ac; --q2: #2370cd; --q3: #338ced; --q4: #6aabf1; --q5: #9dc8f7; --q6: #cce3fd;
+  --sim-bg: #f2a600; --sim-ink: #0b0b0b; --sim-accent: #0b0b0b;
+  --wash: rgba(51,140,237,0.14);
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { background: var(--page); color: var(--text-primary);
+  font: 15px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+a { color: inherit; }
+.top { position: sticky; top: 0; z-index: 20; background: var(--page); }
+.sim { background: var(--sim-bg); color: var(--sim-ink);
+  padding: 7px 24px; display: flex; gap: 16px; align-items: baseline; flex-wrap: nowrap; overflow: hidden; }
+.sim span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.supuestos { border-left: 4px solid var(--sim-accent); background: var(--surface-1); padding: 8px 12px;
+  margin: 0 0 12px; font-size: 13px; border-radius: 0 6px 6px 0; }
+.supuestos b { font-weight: 650; }
+.sim strong { letter-spacing: .08em; font-size: 15px; white-space: nowrap; }
+.sim span { font-size: 13px; opacity: .92; }
+.sim a { font-size: 13px; font-weight: 600; white-space: nowrap; }
+main { padding: 16px 24px 48px; max-width: 1800px; margin: 0 auto; }
+h1 { font-size: 26px; margin: 12px 0 4px; font-weight: 650; }
+.meta { color: var(--text-secondary); font-size: 13px; margin: 0 0 12px; }
+.meta b { color: var(--text-primary); font-weight: 600; }
+.filters { display: flex; gap: 16px; align-items: end; flex-wrap: wrap; padding: 10px 24px 12px;
+  border-bottom: 1px solid var(--grid); max-width: 1800px; margin: 0 auto; }
+.filters label { display: flex; flex-direction: column; font-size: 12px; color: var(--text-secondary); gap: 4px; }
+.filters select, .filters input, .filters button { font: inherit; font-size: 14px; color: var(--text-primary);
+  background: var(--surface-1); border: 1px solid var(--border); border-radius: 6px; padding: 6px 8px; }
+.filters button { cursor: pointer; }
+.filters .hint { font-size: 12px; color: var(--text-secondary); align-self: center; }
+nav.toc { display: flex; gap: 14px; flex-wrap: wrap; font-size: 13px; padding: 10px 0 0; }
+nav.toc a { color: var(--text-secondary); text-decoration: none; }
+nav.toc a:hover { color: var(--text-primary); text-decoration: underline; }
+.view { background: var(--surface-1); border: 1px solid var(--border); border-radius: 10px;
+  padding: 18px 20px 14px; margin: 18px 0; }
+.view h2 { font-size: 19px; margin: 0 0 2px; font-weight: 650; }
+.view .what { margin: 0 0 4px; }
+.view .scope { color: var(--text-secondary); font-size: 12px; margin: 0 0 12px; }
+.row { display: grid; gap: 20px; grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); }
+#calidad-bars { grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); }
+.row > .chart { min-width: 0; }
+.chart { position: relative; width: 100%; }
+.chart h3 { font-size: 13px; font-weight: 600; margin: 4px 0 6px; color: var(--text-secondary); }
+.legend { display: flex; gap: 16px; flex-wrap: wrap; font-size: 12px; color: var(--text-secondary); margin: 2px 0 6px; }
+.legend i { display: inline-block; width: 12px; height: 12px; border-radius: 3px; vertical-align: -1px; margin-right: 6px; }
+.legend i.line { height: 2px; width: 16px; border-radius: 1px; vertical-align: 3px; }
+.legend i.dot { width: 9px; height: 9px; border-radius: 50%; }
+.tiles { display: flex; gap: 14px; flex-wrap: wrap; margin: 6px 0 14px; }
+.tile { border: 1px solid var(--border); border-radius: 8px; padding: 10px 14px; min-width: 170px; }
+.tile .label { font-size: 12px; color: var(--text-secondary); }
+.tile .value { font-size: 24px; font-weight: 600; }
+.tile.hero .value { font-size: 48px; line-height: 1.1; }
+.tile .sub { font-size: 12px; color: var(--text-secondary); }
+svg text { fill: var(--text-secondary); font-size: 11px; font-variant-numeric: tabular-nums; }
+svg text.ink { fill: var(--text-primary); }
+svg .grid { stroke: var(--grid); stroke-width: 1; }
+svg .axis { stroke: var(--axis); stroke-width: 1; }
+svg .hit { fill: transparent; }
+svg .mark:hover, svg .mark.on { opacity: .78; }
+details { margin-top: 10px; font-size: 13px; }
+details summary { cursor: pointer; color: var(--text-secondary); }
+table { border-collapse: collapse; margin-top: 8px; font-variant-numeric: tabular-nums; }
+th, td { border-bottom: 1px solid var(--grid); padding: 3px 10px; text-align: right; }
+th:first-child, td:first-child { text-align: left; }
+th { color: var(--text-secondary); font-weight: 600; }
+.tablewrap { max-height: 320px; overflow: auto; }
+#tip { position: fixed; pointer-events: none; z-index: 50; background: var(--surface-1);
+  border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; font-size: 12px;
+  box-shadow: 0 4px 16px rgba(0,0,0,.12); display: none; min-width: 140px; }
+#tip .t { color: var(--text-secondary); margin-bottom: 4px; }
+#tip .r { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
+#tip .r b { font-weight: 650; color: var(--text-primary); }
+#tip .k { width: 12px; height: 2px; display: inline-block; }
+.findings { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(560px, 1fr)); }
+.finding { border: 1px solid var(--border); border-radius: 8px; padding: 14px 16px; }
+.finding h3 { margin: 0 0 6px; font-size: 16px; }
+.finding p { margin: 6px 0; }
+.finding .rec { border-top: 1px solid var(--grid); padding-top: 8px; }
+.finding .rec b { font-weight: 650; }
+.note { color: var(--text-secondary); font-size: 12px; }
+</style>
+</head>
+<body class="viz-root">
+<div class="top">
+<div class="sim" role="note" aria-label="Datos simulados">
+  <strong>DATOS SIMULADOS</strong>
+  <span id="sim-corto"></span>
+  <a href="../SUPUESTOS.md" target="_blank" rel="noopener">Ver supuestos (SUPUESTOS.md)</a>
+</div>
+  <div class="filters" role="group" aria-label="Filtros">
+    <label>Rango de fechas
+      <select id="f-preset"></select>
+    </label>
+    <label>Desde <input type="date" id="f-desde"></label>
+    <label>Hasta <input type="date" id="f-hasta"></label>
+    <label>Servicio
+      <select id="f-servicio">
+        <option value="todos">Todos</option>
+        <option value="gateway">gateway</option>
+        <option value="auth">auth</option>
+        <option value="estudiantes">estudiantes</option>
+        <option value="materias">materias</option>
+        <option value="inscripciones">inscripciones</option>
+      </select>
+    </label>
+    <button id="f-tema" type="button" aria-label="Cambiar tema claro u oscuro">Tema</button>
+    <span class="hint">Fechas y horas en hora de Colombia (UTC-5).</span>
+  </div>
+</div>
+<main>
+  <h1 id="titulo">Semestre simulado</h1>
+  <p class="meta" id="meta"></p>
+  <p class="supuestos" id="sim-resumen"></p>
+  <nav class="toc">
+    <a href="#v-trafico">1 · Tráfico</a><a href="#v-picos">2 · Picos de inscripción</a>
+    <a href="#v-mezcla">3 · Mezcla de peticiones</a><a href="#v-calidad">4 · Calidad en los picos</a>
+    <a href="#v-embudo">5 · Embudo</a><a href="#v-patron">6 · Patrón horario y semanal</a>
+    <a href="#v-hallazgos">Hallazgos y recomendaciones</a>
+  </nav>
+
+  <section class="view" id="v-trafico">
+    <h2>1 · Tráfico diario</h2>
+    <p class="what" id="trafico-what"></p>
+    <p class="scope">Aplican los filtros de fechas y de servicio. Días pico: por encima del percentil 95 de los días mostrados.</p>
+    <div class="legend" id="trafico-legend"></div>
+    <div class="chart" id="trafico-chart"></div>
+    <details><summary>Ver tabla</summary><div class="tablewrap" id="trafico-table"></div></details>
+  </section>
+
+  <section class="view" id="v-picos">
+    <h2>2 · Picos de inscripción</h2>
+    <p class="what" id="picos-what"></p>
+    <p class="scope">POST /api/inscripciones en el gateway. Ventanas fijas: los filtros no aplican a esta vista.</p>
+    <div class="tiles" id="picos-tiles"></div>
+    <div class="legend" id="picos-legend"></div>
+    <div class="row">
+      <div class="chart"><h3>Apertura: lunes 9 de febrero, 07:30 a 12:00 · POST por minuto</h3><div id="picos-apertura"></div></div>
+      <div class="chart"><h3>Repunte: viernes 13 de febrero, 13:00 a 19:00 · POST por minuto</h3><div id="picos-repunte"></div></div>
+    </div>
+    <details><summary>Ver tabla: los 10 minutos con más POST</summary><div class="tablewrap" id="picos-table"></div></details>
+  </section>
+
+  <section class="view" id="v-mezcla">
+    <h2>3 · Mezcla de peticiones</h2>
+    <p class="what" id="mezcla-what"></p>
+    <p class="scope">Aplican los filtros de fechas y de servicio ("Todos" muestra el gateway, la vista del usuario).</p>
+    <div class="row">
+      <div class="chart"><h3>Las 15 peticiones más frecuentes (método y ruta normalizada)</h3><div id="mezcla-top"></div></div>
+      <div class="chart"><h3>Mezcla por época (% de las peticiones de cada época)</h3>
+        <div class="legend" id="mezcla-legend"></div><div id="mezcla-epoca"></div></div>
+    </div>
+    <details><summary>Ver tabla</summary><div class="tablewrap" id="mezcla-table"></div></details>
+  </section>
+
+  <section class="view" id="v-calidad">
+    <h2>4 · Calidad en los picos</h2>
+    <p class="what" id="calidad-what"></p>
+    <p class="scope" id="calidad-scope"></p>
+    <div class="legend" id="calidad-legend"></div>
+    <div class="row" id="calidad-bars"></div>
+    <div class="chart"><h3 id="calidad-serie-titulo"></h3><div class="legend" id="calidad-serie-legend"></div><div id="calidad-serie"></div></div>
+    <details><summary>Ver tabla</summary><div class="tablewrap" id="calidad-table"></div></details>
+  </section>
+
+  <section class="view" id="v-embudo">
+    <h2>5 · Embudo de inscripción (estudiantes)</h2>
+    <p class="what" id="embudo-what"></p>
+    <p class="scope">Usuarios distintos con rol ESTUDIANTE (user_hash); el porcentaje junto a cada barra es respecto del paso anterior. Los usuarios distintos no se suman por día, así que los filtros no aplican.</p>
+    <div class="row">
+      <div class="chart"><h3>Semestre completo</h3><div id="embudo-semestre"></div></div>
+      <div class="chart"><h3>Ventana de inscripción (9 al 13 de febrero)</h3><div id="embudo-ventana"></div></div>
+    </div>
+    <details><summary>Ver tabla</summary><div class="tablewrap" id="embudo-table"></div></details>
+  </section>
+
+  <section class="view" id="v-patron">
+    <h2>6 · Patrón horario y semanal</h2>
+    <p class="what" id="patron-what"></p>
+    <p class="scope">Aplican los filtros de fechas y de servicio. Hora de Colombia (UTC-5). Siete clases por cuantiles de las celdas: cada tono agrupa la misma cantidad de celdas.</p>
+    <div class="legend" id="patron-legend"></div>
+    <div class="chart" id="patron-chart"></div>
+    <details><summary>Ver tabla</summary><div class="tablewrap" id="patron-table"></div></details>
+  </section>
+
+  <section class="view" id="v-hallazgos">
+    <h2>Hallazgos y recomendaciones</h2>
+    <p class="scope">Calculados con todo el semestre (no dependen de los filtros). Las cifras salen de los agregados; los supuestos que no vienen del lago se indican en cada hallazgo.</p>
+    <div class="findings" id="hallazgos"></div>
+  </section>
+  <p class="note" id="pie"></p>
+</main>
+<div id="tip" role="status" aria-live="polite"></div>
+
+<script type="application/json" id="datos">__DATOS__</script>
+<script>
+"use strict";
+// ---------------------------------------------------------------------------
+// Datos: tablas columnares con diccionarios -> arreglos de objetos
+// ---------------------------------------------------------------------------
+const RAW = JSON.parse(document.getElementById("datos").textContent);
+const META = RAW.metadata;
+const T = {};
+for (const [name, t] of Object.entries(RAW.tablas)) {
+  const n = t.n, rows = new Array(n);
+  for (let i = 0; i < n; i++) {
+    const o = {};
+    for (const c of t.cols) {
+      const v = t.data[c][i];
+      o[c] = t.dict[c] ? t.dict[c][v] : v;
+    }
+    rows[i] = o;
+  }
+  T[name] = rows;
+}
+const P = META.simulador.params;
+const SUP = META.supuestos_hallazgos;
+const ESCALA = META.simulador.scale || 1;
+const EPOCAS = ["preinicio", "inscripcion", "adicion", "clases", "parciales", "semana_santa", "cierre", "fuera"];
+const EPOCA_NOMBRE = {preinicio: "Preinicio", inscripcion: "Inscripción", adicion: "Adición y cancelación",
+  clases: "Clases", parciales: "Parciales", semana_santa: "Semana Santa", cierre: "Cierre", fuera: "Fuera del calendario"};
+const DIAS = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"];
+
+// ---------------------------------------------------------------------------
+// Utilidades
+// ---------------------------------------------------------------------------
+const nf = new Intl.NumberFormat("es-CO");
+const fmt = (v, d = 0) => (v == null || isNaN(v)) ? "–" :
+  new Intl.NumberFormat("es-CO", {maximumFractionDigits: d, minimumFractionDigits: d}).format(v);
+const compact = v => Math.abs(v) >= 10000 ? new Intl.NumberFormat("es-CO", {notation: "compact", maximumFractionDigits: 1}).format(v) : nf.format(Math.round(v));
+const usd = v => "US$ " + (v >= 1 ? fmt(v, 2) : v >= 0.01 ? fmt(v, 3) : new Intl.NumberFormat("es-CO", {maximumSignificantDigits: 2}).format(v));
+const pct = (a, b, d = 1) => b ? fmt(100 * a / b, d) + " %" : "–";
+const sum = (arr, f = x => x) => arr.reduce((s, x) => s + f(x), 0);
+const css = name => getComputedStyle(document.body).getPropertyValue(name).trim();
+const fechaLarga = f => { const [y, m, d] = f.split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1, d)).toLocaleDateString("es-CO", {weekday: "short", day: "numeric", month: "short", timeZone: "UTC"}); };
+const fechaCorta = f => { const [y, m, d] = f.split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1, d)).toLocaleDateString("es-CO", {day: "numeric", month: "short", timeZone: "UTC"}); };
+const dow = f => { const [y, m, d] = f.split("-").map(Number); return (new Date(Date.UTC(y, m - 1, d)).getUTCDay() + 6) % 7; };
+function quantile(vals, q) {
+  const v = vals.slice().sort((a, b) => a - b);
+  if (!v.length) return NaN;
+  const pos = (v.length - 1) * q, lo = Math.floor(pos), hi = Math.ceil(pos);
+  return v[lo] + (v[hi] - v[lo]) * (pos - lo);
+}
+const NS = "http://www.w3.org/2000/svg";
+function S(tag, attrs = {}, parent) {
+  const e = document.createElementNS(NS, tag);
+  for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
+  if (parent) parent.appendChild(e);
+  return e;
+}
+function H(tag, attrs = {}, parent, text) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
+  if (text != null) e.textContent = text;
+  if (parent) parent.appendChild(e);
+  return e;
+}
+function niceTicks(max, n = 4) {
+  if (!(max > 0)) return [0, 1];
+  const raw = max / n, mag = Math.pow(10, Math.floor(Math.log10(raw)));
+  const step = [1, 2, 2.5, 5, 10].map(s => s * mag).find(s => raw <= s);
+  const out = [];
+  for (let v = 0; v <= max + step * 0.5; v += step) out.push(+v.toFixed(10));
+  if (out[out.length - 1] < max) out.push(out[out.length - 1] + step);
+  return out;
+}
+// Tooltip: valores primero, nombres después; siempre con textContent
+const TIP = document.getElementById("tip");
+function showTip(evt, title, rows) {
+  TIP.replaceChildren();
+  H("div", {class: "t"}, TIP, title);
+  for (const r of rows) {
+    const d = H("div", {class: "r"}, TIP);
+    if (r.color) { const k = H("span", {class: "k"}, d); k.style.background = r.color; if (r.shape === "box") { k.style.height = "10px"; k.style.width = "10px"; k.style.borderRadius = "2px"; } }
+    H("b", {}, d, r.value);
+    H("span", {}, d, r.label);
+  }
+  TIP.style.display = "block";
+  const x = Math.min(evt.clientX + 14, window.innerWidth - TIP.offsetWidth - 8);
+  const y = Math.min(evt.clientY + 14, window.innerHeight - TIP.offsetHeight - 8);
+  TIP.style.left = x + "px"; TIP.style.top = y + "px";
+}
+const hideTip = () => { TIP.style.display = "none"; };
+function legend(el, items) {
+  el.replaceChildren();
+  for (const it of items) {
+    const s = H("span", {}, el);
+    const i = H("i", {class: it.shape || ""}, s);
+    i.style.background = it.color;
+    s.appendChild(document.createTextNode(it.label));
+  }
+}
+function table(el, headers, rows) {
+  el.replaceChildren();
+  const t = H("table", {}, el), tr = H("tr", {}, H("thead", {}, t));
+  for (const h of headers) H("th", {}, tr, h);
+  const tb = H("tbody", {}, t);
+  for (const r of rows) { const row = H("tr", {}, tb); for (const c of r) H("td", {}, row, c); }
+}
+const widthOf = el => Math.max(320, el.clientWidth || el.parentElement.clientWidth || 600);
+
+// ---------------------------------------------------------------------------
+// Gráficos SVG
+// ---------------------------------------------------------------------------
+// Líneas en un solo eje, crosshair que encuentra la X y tooltip con todas las series
+function lineChart(el, {labels, series, height = 260, bands = [], markers = [], xLabel = i => labels[i], tipTitle = i => labels[i], area = false, yFmt = compact}) {
+  el.replaceChildren();
+  const W = widthOf(el), m = {t: bands.length ? 22 : 10, r: 16, b: 28, l: 56};
+  const svg = S("svg", {width: W, height, role: "img"}, el);
+  const iw = W - m.l - m.r, ih = height - m.t - m.b, n = labels.length;
+  const max = Math.max(1, ...series.flatMap(s => s.values));
+  const ticks = niceTicks(max), ymax = ticks[ticks.length - 1];
+  const x = i => m.l + (n <= 1 ? iw / 2 : iw * i / (n - 1)), y = v => m.t + ih - ih * v / ymax;
+  for (const b of bands) {
+    const x0 = x(b.from) - (n > 1 ? iw / (n - 1) / 2 : 0), x1 = x(b.to) + (n > 1 ? iw / (n - 1) / 2 : 0);
+    if (b.shade) S("rect", {x: Math.max(m.l, x0), y: m.t, width: Math.max(0, Math.min(m.l + iw, x1) - Math.max(m.l, x0)), height: ih, fill: css("--band")}, svg);
+    if (x1 - x0 > 40) { const t = S("text", {x: (Math.max(m.l, x0) + Math.min(m.l + iw, x1)) / 2, y: 13, "text-anchor": "middle"}, svg); t.textContent = b.label; }
+  }
+  for (const tv of ticks) {
+    S("line", {x1: m.l, x2: m.l + iw, y1: y(tv), y2: y(tv), class: tv === 0 ? "axis" : "grid"}, svg);
+    const t = S("text", {x: m.l - 8, y: y(tv) + 4, "text-anchor": "end"}, svg); t.textContent = yFmt(tv);
+  }
+  const every = Math.max(1, Math.ceil(n / Math.max(2, Math.floor(iw / 90))));
+  for (let i = 0; i < n; i += every) {
+    const xi = x(i), anchor = xi > m.l + iw - 30 ? "end" : xi < m.l + 30 ? "start" : "middle";
+    const t = S("text", {x: xi, y: height - 8, "text-anchor": anchor}, svg); t.textContent = xLabel(i);
+  }
+  for (const s of series) {
+    const pts = s.values.map((v, i) => `${x(i).toFixed(1)},${y(v).toFixed(1)}`);
+    if (area && s === series[0]) S("path", {d: `M${x(0)},${y(0)}L${pts.join("L")}L${x(n - 1)},${y(0)}Z`, fill: css("--wash")}, svg);
+    S("path", {d: "M" + pts.join("L"), fill: "none", stroke: s.color, "stroke-width": 2, "stroke-linejoin": "round", "stroke-linecap": "round"}, svg);
+  }
+  for (const mk of markers) S("circle", {cx: x(mk.i), cy: y(mk.v), r: 4.5, fill: mk.color, stroke: css("--surface-1"), "stroke-width": 2}, svg);
+  const cross = S("line", {y1: m.t, y2: m.t + ih, class: "axis", visibility: "hidden"}, svg);
+  const hit = S("rect", {x: m.l, y: m.t, width: iw, height: ih, class: "hit"}, svg);
+  const pick = evt => { const r = svg.getBoundingClientRect(); return Math.max(0, Math.min(n - 1, Math.round((evt.clientX - r.left - m.l) / iw * (n - 1)))); };
+  hit.addEventListener("pointermove", evt => {
+    const i = pick(evt); cross.setAttribute("x1", x(i)); cross.setAttribute("x2", x(i)); cross.setAttribute("visibility", "visible");
+    showTip(evt, tipTitle(i), series.map(s => ({color: s.color, value: fmt(s.values[i]), label: s.name})).concat(markers.filter(mk => mk.i === i).map(mk => ({color: mk.color, value: "", label: mk.label}))));
+  });
+  hit.addEventListener("pointerleave", () => { cross.setAttribute("visibility", "hidden"); hideTip(); });
+}
+
+// Barras horizontales, una serie (slot 1), valor en la punta
+function barH(el, items, {color = css("--s1"), valueFmt = v => nf.format(v), labelW = 300} = {}) {
+  el.replaceChildren();
+  const W = widthOf(el), bh = 18, gap = 8, m = {t: 4, r: 70, b: 4, l: Math.min(labelW, W * 0.45)};
+  const height = m.t + m.b + items.length * (bh + gap);
+  const svg = S("svg", {width: W, height, role: "img"}, el);
+  const max = Math.max(1, ...items.map(d => d.value)), iw = W - m.l - m.r;
+  items.forEach((d, k) => {
+    const y = m.t + k * (bh + gap), w = Math.max(1, iw * d.value / max);
+    const t = S("text", {x: m.l - 8, y: y + bh / 2 + 4, "text-anchor": "end", class: "ink"}, svg); t.textContent = d.label;
+    const g = S("g", {class: "mark", tabindex: 0}, svg);
+    S("path", {d: `M${m.l},${y}h${w - 4}a4,4 0 0 1 4,4v${bh - 8}a4,4 0 0 1 -4,4h${-(w - 4)}Z`, fill: color}, g);
+    const v = S("text", {x: m.l + w + 6, y: y + bh / 2 + 4}, svg); v.textContent = valueFmt(d.value);
+    const hit = S("rect", {x: 0, y: y - gap / 2, width: W, height: bh + gap, class: "hit"}, g);
+    const tip = evt => showTip(evt, d.label, [{color, shape: "box", value: valueFmt(d.value), label: d.sub || ""}]);
+    hit.addEventListener("pointermove", tip); hit.addEventListener("pointerleave", hideTip);
+    g.addEventListener("focus", () => { const r = g.getBoundingClientRect(); tip({clientX: r.left + m.l, clientY: r.top}); });
+    g.addEventListener("blur", hideTip);
+  });
+}
+
+// Barra segmentada alta (100 %) por fila: partes con 2 px de separación y su % dentro si cabe
+function stacked100(el, rows, cats) {
+  el.replaceChildren();
+  const W = widthOf(el), bh = 28, gap = 12, m = {t: 4, r: 8, b: 4, l: 150};
+  const height = m.t + m.b + rows.length * (bh + gap);
+  const svg = S("svg", {width: W, height, role: "img"}, el), iw = W - m.l - m.r;
+  rows.forEach((r, k) => {
+    const y = m.t + k * (bh + gap), total = sum(cats, c => r.values[c.key] || 0);
+    const t = S("text", {x: m.l - 8, y: y + bh / 2 + 4, "text-anchor": "end", class: "ink"}, svg); t.textContent = r.label;
+    let x0 = m.l;
+    const parts = cats.filter(c => (r.values[c.key] || 0) > 0);
+    parts.forEach((c, j) => {
+      const share = (r.values[c.key] || 0) / total, w = iw * share - (j < parts.length - 1 ? 2 : 0);
+      if (w <= 0) { x0 += iw * share; return; }
+      const g = S("g", {class: "mark"}, svg);
+      S("rect", {x: x0, y, width: w, height: bh, rx: 4, fill: c.color}, g);
+      const label = fmt(100 * share, 0) + " %";
+      if (w > 44) { const tx = S("text", {x: x0 + 6, y: y + bh / 2 + 4}, g); tx.textContent = label; tx.style.fill = c.ink || "#ffffff"; }
+      const hit = S("rect", {x: x0, y: y - 2, width: Math.max(w, 6), height: bh + 4, class: "hit"}, g);
+      hit.addEventListener("pointermove", evt => showTip(evt, r.label, [{color: c.color, shape: "box", value: label, label: c.label + " · " + nf.format(r.values[c.key])}]));
+      hit.addEventListener("pointerleave", hideTip);
+      x0 += iw * share;
+    });
+  });
+}
+
+// Columnas agrupadas (categorías x series), un solo eje
+function groupedCols(holder, {groups, series, height = 210, yFmt = v => fmt(v)}) {
+  holder.replaceChildren();
+  const W = widthOf(holder), m = {t: 18, r: 10, b: 26, l: 48};
+  const svg = S("svg", {width: W, height, role: "img"}, holder);
+  const iw = W - m.l - m.r, ih = height - m.t - m.b;
+  const max = Math.max(...groups.flatMap(g => series.map(s => g.values[s.key])), 0.0001);
+  const ticks = niceTicks(max, 3), ymax = ticks[ticks.length - 1];
+  const y = v => m.t + ih - ih * v / ymax;
+  for (const tv of ticks) {
+    S("line", {x1: m.l, x2: m.l + iw, y1: y(tv), y2: y(tv), class: tv === 0 ? "axis" : "grid"}, svg);
+    const t = S("text", {x: m.l - 6, y: y(tv) + 4, "text-anchor": "end"}, svg); t.textContent = yFmt(tv);
+  }
+  const gw = iw / groups.length, bw = Math.min(24, (gw * 0.6) / series.length);
+  groups.forEach((g, gi) => {
+    const cx = m.l + gw * gi + gw / 2, start = cx - (bw * series.length + 2 * (series.length - 1)) / 2;
+    const t = S("text", {x: cx, y: height - 8, "text-anchor": "middle", class: "ink"}, svg); t.textContent = g.label;
+    series.forEach((s, si) => {
+      const v = g.values[s.key], x = start + si * (bw + 2), top = y(v), h = m.t + ih - top;
+      const gm = S("g", {class: "mark"}, svg);
+      S("path", {d: h > 4 ? `M${x},${m.t + ih}v${-(h - 4)}a4,4 0 0 1 4,-4h${bw - 8}a4,4 0 0 1 4,4v${h - 4}Z` : `M${x},${m.t + ih}v${-h}h${bw}v${h}Z`, fill: s.color}, gm);
+      const lab = S("text", {x: x + bw / 2, y: top - 4, "text-anchor": "middle"}, svg); lab.textContent = yFmt(v);
+      const hit = S("rect", {x: x - 2, y: m.t, width: bw + 4, height: ih, class: "hit"}, gm);
+      hit.addEventListener("pointermove", evt => showTip(evt, g.label, [{color: s.color, shape: "box", value: yFmt(v), label: s.label}]));
+      hit.addEventListener("pointerleave", hideTip);
+    });
+  });
+}
+
+// Embudo: barras horizontales con rampa ordinal; conteo y % del paso anterior fuera de la barra
+function funnel(el, steps) {
+  el.replaceChildren();
+  const W = widthOf(el), bh = 24, gap = 14, m = {t: 4, r: 140, b: 4, l: 200};
+  const height = m.t + m.b + steps.length * (bh + gap);
+  const svg = S("svg", {width: W, height, role: "img"}, el), iw = W - m.l - m.r;
+  const max = Math.max(1, steps[0].value), colors = [css("--o1"), css("--o2"), css("--o3")];
+  steps.forEach((s, k) => {
+    const y = m.t + k * (bh + gap), w = Math.max(2, iw * s.value / max);
+    const t = S("text", {x: m.l - 8, y: y + bh / 2 + 4, "text-anchor": "end", class: "ink"}, svg); t.textContent = s.label;
+    const g = S("g", {class: "mark"}, svg);
+    S("path", {d: `M${m.l},${y}h${w - 4}a4,4 0 0 1 4,4v${bh - 8}a4,4 0 0 1 -4,4h${-(w - 4)}Z`, fill: colors[k]}, g);
+    const prev = k ? steps[k - 1].value : null;
+    const v = S("text", {x: m.l + w + 8, y: y + bh / 2 + 4, class: "ink"}, svg);
+    v.textContent = nf.format(s.value) + (prev ? "  ·  " + pct(s.value, prev) : "");
+    const hit = S("rect", {x: 0, y: y - gap / 2, width: W, height: bh + gap, class: "hit"}, g);
+    hit.addEventListener("pointermove", evt => showTip(evt, s.label, [{color: colors[k], shape: "box", value: nf.format(s.value), label: "usuarios · " + pct(s.value, max) + " del login"}]));
+    hit.addEventListener("pointerleave", hideTip);
+  });
+}
+
+// Mapa de calor día de la semana x hora (secuencial de un tono, 7 clases)
+function heatmap(el, M) {
+  el.replaceChildren();
+  const W = widthOf(el), m = {t: 6, r: 8, b: 26, l: 86};
+  const cw = (W - m.l - m.r) / 24, ch = Math.min(34, Math.max(20, cw * 0.75)), height = m.t + m.b + 7 * ch;
+  const svg = S("svg", {width: W, height, role: "img"}, el);
+  const all = M.flat(), max = Math.max(1, ...all);
+  const steps = ["--q0", "--q1", "--q2", "--q3", "--q4", "--q5", "--q6"].map(css);
+  const pos = all.filter(v => v > 0);
+  const cuts = [1, 2, 3, 4, 5, 6].map(k => quantile(pos, k / 7));
+  const cls = v => v <= 0 ? -1 : cuts.filter(c => v > c).length;
+  for (let d = 0; d < 7; d++) {
+    const t = S("text", {x: m.l - 8, y: m.t + d * ch + ch / 2 + 4, "text-anchor": "end", class: "ink"}, svg); t.textContent = DIAS[d];
+    for (let h = 0; h < 24; h++) {
+      const v = M[d][h], c = cls(v), x = m.l + h * cw, y = m.t + d * ch;
+      const g = S("g", {class: "mark"}, svg);
+      S("rect", {x: x + 1, y: y + 1, width: cw - 2, height: ch - 2, rx: 3, fill: c < 0 ? css("--band") : steps[c]}, g);
+      const hit = S("rect", {x, y, width: cw, height: ch, class: "hit"}, g);
+      hit.addEventListener("pointermove", evt => showTip(evt, `${DIAS[d]}, ${String(h).padStart(2, "0")}:00 a ${String(h).padStart(2, "0")}:59`, [{color: c < 0 ? css("--band") : steps[c], shape: "box", value: nf.format(v), label: "peticiones"}]));
+      hit.addEventListener("pointerleave", hideTip);
+    }
+  }
+  for (let h = 0; h < 24; h += 2) { const t = S("text", {x: m.l + h * cw + cw / 2, y: height - 8, "text-anchor": "middle"}, svg); t.textContent = String(h).padStart(2, "0") + " h"; }
+  return {max, steps, cuts, min: pos.length ? Math.min(...pos) : 0};
+}
+
+// ---------------------------------------------------------------------------
+// Estado y filtros
+// ---------------------------------------------------------------------------
+const FECHAS = [...new Set(T.trafico_diario.map(r => r.fecha_cot))].sort();
+const EPOCA_DE = Object.fromEntries(T.trafico_diario.map(r => [r.fecha_cot, r.epoca]));
+const state = {desde: FECHAS[0], hasta: FECHAS[FECHAS.length - 1], servicio: "todos"};
+const enRango = f => f >= state.desde && f <= state.hasta;
+const PRESETS = [{v: "todo", label: "Semestre completo", from: FECHAS[0], to: FECHAS[FECHAS.length - 1]}];
+for (const e of EPOCAS) {
+  const ds = FECHAS.filter(f => EPOCA_DE[f] === e);
+  if (ds.length) PRESETS.push({v: e, label: EPOCA_NOMBRE[e] + ` (${ds.length} días)`, from: ds[0], to: ds[ds.length - 1]});
+}
+PRESETS.push({v: "custom", label: "Personalizado"});
+const fPreset = document.getElementById("f-preset"), fDesde = document.getElementById("f-desde"),
+  fHasta = document.getElementById("f-hasta"), fServ = document.getElementById("f-servicio");
+for (const p of PRESETS) H("option", {value: p.v}, fPreset, p.label);
+for (const inp of [fDesde, fHasta]) { inp.min = FECHAS[0]; inp.max = FECHAS[FECHAS.length - 1]; }
+function syncInputs() { fDesde.value = state.desde; fHasta.value = state.hasta; }
+fPreset.addEventListener("change", () => {
+  const p = PRESETS.find(p => p.v === fPreset.value);
+  if (p && p.from) { state.desde = p.from; state.hasta = p.to; syncInputs(); renderFiltered(); }
+});
+for (const inp of [fDesde, fHasta]) inp.addEventListener("change", () => {
+  let a = fDesde.value || FECHAS[0], b = fHasta.value || FECHAS[FECHAS.length - 1];
+  if (a > b) [a, b] = [b, a];
+  state.desde = a; state.hasta = b; fPreset.value = "custom"; syncInputs(); renderFiltered();
+});
+fServ.addEventListener("change", () => { state.servicio = fServ.value; renderFiltered(); });
+document.getElementById("f-tema").addEventListener("click", () => {
+  const dark = getComputedStyle(document.body).colorScheme === "dark";
+  document.documentElement.setAttribute("data-theme", dark ? "light" : "dark");
+  renderAll();
+});
+
+// ---------------------------------------------------------------------------
+// Vistas
+// ---------------------------------------------------------------------------
+function epochBands(labels) {
+  const out = [];
+  labels.forEach((f, i) => {
+    const e = EPOCA_DE[f];
+    if (out.length && out[out.length - 1].e === e) out[out.length - 1].to = i;
+    else out.push({e, from: i, to: i});
+  });
+  const corto = {adicion: "Adición", semana_santa: "S. Santa"};
+  return out.map((b, k) => ({...b, shade: k % 2 === 1, label: (b.to - b.from < 10 && corto[b.e]) || EPOCA_NOMBRE[b.e]}));
+}
+
+function renderTrafico() {
+  const s = state.servicio;
+  const rows = T.trafico_diario.filter(r => enRango(r.fecha_cot) && (s === "todos" || r.service === s));
+  const by = new Map();
+  for (const r of rows) by.set(r.fecha_cot, (by.get(r.fecha_cot) || 0) + r.peticiones);
+  const labels = FECHAS.filter(enRango), values = labels.map(f => by.get(f) || 0);
+  const p95 = quantile(values, 0.95);
+  const marks = labels.map((f, i) => ({i, v: values[i]})).filter(d => d.v > p95).map(d => ({...d, color: css("--s2"), label: "día pico (> p95)"}));
+  const total = sum(values), imax = values.indexOf(Math.max(...values));
+  const quien = s === "todos" ? "líneas de todos los servicios" : `líneas de ${s}`;
+  document.getElementById("trafico-what").textContent =
+    `${nf.format(total)} ${quien} en ${labels.length} días (${compact(total / Math.max(1, labels.length))} por día). ` +
+    `El día con más tráfico fue el ${fechaLarga(labels[imax])} (${nf.format(values[imax])}); ${marks.length} ${marks.length === 1 ? "día supera" : "días superan"} el percentil 95 (${nf.format(Math.round(p95))}).`;
+  legend(document.getElementById("trafico-legend"), [
+    {color: css("--s1"), shape: "line", label: `peticiones por día (${s === "todos" ? "todos los servicios" : s})`},
+    {color: css("--s2"), shape: "dot", label: `día pico: más de ${nf.format(Math.round(p95))} (percentil 95)`},
+    {color: css("--band"), label: "franjas alternas: épocas del calendario"}]);
+  lineChart(document.getElementById("trafico-chart"), {labels, series: [{name: "peticiones", color: css("--s1"), values}],
+    bands: epochBands(labels), markers: marks, area: true, height: 300,
+    xLabel: i => fechaCorta(labels[i]),
+    tipTitle: i => `${fechaLarga(labels[i])} · ${EPOCA_NOMBRE[EPOCA_DE[labels[i]]]}`});
+  table(document.getElementById("trafico-table"), ["Fecha", "Época", "Peticiones", "¿Día pico?"],
+    labels.map((f, i) => [f, EPOCA_NOMBRE[EPOCA_DE[f]], nf.format(values[i]), values[i] > p95 ? "sí" : ""]));
+}
+
+function renderPicos() {
+  const R = T.picos_resumen[0];
+  const veces = R.post_por_min_pico / R.promedio_ventana_por_min, vecesSem = R.post_por_min_pico / R.promedio_semestre_por_min;
+  document.getElementById("picos-what").textContent =
+    `El minuto de mayor concurrencia fue el ${R.minuto_pico_cot} con ${nf.format(R.post_por_min_pico)} POST por minuto: ` +
+    `${fmt(veces, 0)} veces el promedio de la ventana de inscripción (${fmt(R.promedio_ventana_por_min, 2)} por minuto) y ` +
+    `${compact(vecesSem)} veces el del semestre (${fmt(R.promedio_semestre_por_min, 3)} por minuto). La hora pico fue ${R.hora_pico_cot.slice(11)} del ${R.hora_pico_cot.slice(0, 10)}.`;
+  const tiles = document.getElementById("picos-tiles"); tiles.replaceChildren();
+  const tile = (label, value, sub, hero) => { const t = H("div", {class: "tile" + (hero ? " hero" : "")}, tiles); H("div", {class: "label"}, t, label); H("div", {class: "value"}, t, value); if (sub) H("div", {class: "sub"}, t, sub); };
+  tile("POST por minuto en el pico", nf.format(R.post_por_min_pico), R.minuto_pico_cot + " (hora de Colombia)", true);
+  tile("Promedio de la ventana (9 al 13 feb)", fmt(R.promedio_ventana_por_min, 2) + " /min", fmt(veces, 0) + " veces menos que el pico");
+  tile("Promedio del semestre", fmt(R.promedio_semestre_por_min, 3) + " /min", compact(vecesSem) + " veces menos que el pico");
+  tile("En el minuto pico", nf.format(R.pico_r201) + " · " + nf.format(R.pico_r409) + " · " + nf.format(R.pico_r5xx), "201 · 409 · 5xx");
+  tile("Hora pico (gateway)", nf.format(R.peticiones_hora_pico_gateway), R.hora_pico_cot + " · " + fmt(R.peticiones_hora_pico_gateway / 60, 0) + " por minuto");
+  const ser = [{key: "r201", name: "201 inscrita", color: css("--s1")}, {key: "r409", name: "409 (cupo agotado u otro)", color: css("--s2")}, {key: "r5xx", name: "5xx (502/503)", color: css("--s3")}];
+  legend(document.getElementById("picos-legend"), ser.map(s => ({color: s.color, shape: "line", label: s.name})));
+  for (const [id, v] of [["picos-apertura", "apertura_9_feb"], ["picos-repunte", "repunte_13_feb"]]) {
+    const rows = T.picos_serie_minuto.filter(r => r.ventana === v);
+    lineChart(document.getElementById(id), {labels: rows.map(r => r.minuto_cot.slice(11)),
+      series: ser.map(s => ({name: s.name, color: s.color, values: rows.map(r => r[s.key])})), height: 240,
+      tipTitle: i => rows[i].minuto_cot + " · " + nf.format(rows[i].post) + " POST"});
+  }
+  table(document.getElementById("picos-table"), ["Minuto (Colombia)", "POST", "201", "409", "5xx"],
+    T.picos_top_minutos.map(r => [r.minuto_cot, nf.format(r.post), nf.format(r.r201), nf.format(r.r409), nf.format(r.r5xx)]));
+}
+
+// Categorías fijas por servicio (top 5 del semestre): el color sigue a la petición, no al rango del filtro
+const MEZCLA_CATS = {};
+function catsFor(serv) {
+  if (MEZCLA_CATS[serv]) return MEZCLA_CATS[serv];
+  const tot = new Map();
+  for (const r of T.mezcla_diaria) if (r.service === serv) { const k = r.method + " " + r.route; tot.set(k, (tot.get(k) || 0) + r.peticiones); }
+  const top = [...tot.entries()].sort((a, b) => b[1] - a[1]).slice(0, 5).map(e => e[0]);
+  const colors = ["--s1", "--s2", "--s3", "--s4", "--s5"];
+  const ink = {"--s4": "#0b0b0b"};
+  return (MEZCLA_CATS[serv] = top.map((k, i) => ({key: k, label: k, color: css(colors[i]), ink: ink[colors[i]] || "#ffffff"}))
+    .concat([{key: "__otras", label: "Otras peticiones", color: css("--other"), ink: "#0b0b0b"}]));
+}
+function renderMezcla() {
+  const serv = state.servicio === "todos" ? "gateway" : state.servicio;
+  const rows = T.mezcla_diaria.filter(r => r.service === serv && enRango(r.fecha_cot));
+  const tot = new Map();
+  for (const r of rows) { const k = r.method + " " + r.route; tot.set(k, (tot.get(k) || 0) + r.peticiones); }
+  const all = sum([...tot.values()]);
+  const top = [...tot.entries()].sort((a, b) => b[1] - a[1]).slice(0, 15);
+  barH(document.getElementById("mezcla-top"), top.map(([k, v]) => ({label: k, value: v, sub: pct(v, all) + " del total"})),
+    {valueFmt: v => compact(v) + " · " + pct(v, all, 1)});
+  const cats = catsFor(serv), keys = new Set(cats.map(c => c.key));
+  const per = new Map(), raw = new Map();
+  for (const r of rows) {
+    const e = EPOCA_DE[r.fecha_cot], k = r.method + " " + r.route, key = keys.has(k) ? k : "__otras";
+    if (!per.has(e)) { per.set(e, {}); raw.set(e, {}); }
+    per.get(e)[key] = (per.get(e)[key] || 0) + r.peticiones;
+    raw.get(e)[k] = (raw.get(e)[k] || 0) + r.peticiones;
+  }
+  const epRows = EPOCAS.filter(e => per.has(e)).map(e => ({label: EPOCA_NOMBRE[e], values: per.get(e), raw: raw.get(e)}));
+  legend(document.getElementById("mezcla-legend"), cats.map(c => ({color: c.color, label: c.label})));
+  stacked100(document.getElementById("mezcla-epoca"), epRows, cats);
+  const first = top[0];
+  document.getElementById("mezcla-what").textContent = first ?
+    `En ${serv}, entre ${state.desde} y ${state.hasta}: ${nf.format(all)} peticiones. La más frecuente es ${first[0]} (${pct(first[1], all)}); ` +
+    `las 15 primeras suman el ${pct(sum(top, t => t[1]), all)}. La más frecuente por época: ` +
+    epRows.map(r => { const [k, v] = Object.entries(r.raw).sort((a, b) => b[1] - a[1])[0]; return `${r.label}, ${k} (${pct(v, sum(Object.values(r.raw)), 0)})`; }).join("; ") + "." : "Sin peticiones en el rango elegido.";
+  table(document.getElementById("mezcla-table"), ["Petición", "Peticiones", "% del total"], top.map(([k, v]) => [k, nf.format(v), pct(v, all, 2)]));
+}
+
+function renderCalidad() {
+  const C = T.calidad_resumen, get = (sv, mo) => C.find(r => r.service === sv && r.momento === mo);
+  const servs = ["gateway", "inscripciones"];
+  if (state.servicio !== "todos" && !servs.includes(state.servicio)) servs.push(state.servicio);
+  const ser = [{key: "normal", label: "horas normales", color: css("--s1")}, {key: "pico", label: "horas pico", color: css("--s2")}];
+  const H0 = C[0];
+  document.getElementById("calidad-scope").textContent =
+    `Horas pico: las ${nf.format(H0.horas_pico)} horas con ${nf.format(H0.umbral_por_hora)} o más peticiones en el gateway (percentil 99 de las horas del semestre). ` +
+    `Las barras usan todo el semestre; la serie de abajo aplica los filtros de fechas y de servicio.`;
+  legend(document.getElementById("calidad-legend"), ser.map(s => ({color: s.color, label: s.label})));
+  const box = document.getElementById("calidad-bars"); box.replaceChildren();
+  const groups = metric => servs.map(sv => ({label: sv, values: {normal: get(sv, "normal")[metric], pico: get(sv, "pico")[metric]}}));
+  const specs = [["Latencia p95 (ms)", "p95_ms", v => compact(v)], ["Tasa de 409 (%)", "pct_409", v => fmt(v, 1)], ["Tasa de 5xx (%)", "pct_5xx", v => fmt(v, 2)]];
+  const holders = specs.map(([title]) => { const b = H("div", {class: "chart"}, box); H("h3", {}, b, title); return H("div", {}, b); });
+  specs.forEach(([, metric, yFmt], i) => groupedCols(holders[i], {groups: groups(metric), series: ser, yFmt}));
+  const gi = get("inscripciones", "pico"), gn = get("inscripciones", "normal"), gg = get("gateway", "pico"), gq = get("gateway", "normal");
+  document.getElementById("calidad-what").textContent =
+    `En las horas pico, el p95 de inscripciones sube de ${nf.format(gn.p95_ms)} ms a ${nf.format(gi.p95_ms)} ms (${fmt(gi.p95_ms / gn.p95_ms, 0)} veces) ` +
+    `y los 5xx de ${fmt(gn.pct_5xx, 2)} % a ${fmt(gi.pct_5xx, 2)} %. En el gateway, el p95 pasa de ${nf.format(gq.p95_ms)} a ${nf.format(gg.p95_ms)} ms y los 409 de ${fmt(gq.pct_409, 2)} % a ${fmt(gg.pct_409, 2)} %.`;
+  const sv = state.servicio === "todos" ? "inscripciones" : state.servicio;
+  const rows = T.calidad_diaria.filter(r => r.service === sv && enRango(r.fecha_cot));
+  const labels = rows.map(r => r.fecha_cot);
+  document.getElementById("calidad-serie-titulo").textContent = `Latencia diaria de ${sv} (ms)` + (state.servicio === "todos" ? " · elija un servicio en el filtro para cambiarlo" : "");
+  const ls = [{name: "p95", color: css("--s1"), values: rows.map(r => r.p95_ms)}, {name: "p50", color: css("--s2"), values: rows.map(r => r.p50_ms)}];
+  legend(document.getElementById("calidad-serie-legend"), ls.map(s => ({color: s.color, shape: "line", label: s.name + " por día"})));
+  lineChart(document.getElementById("calidad-serie"), {labels, series: ls, height: 220, bands: epochBands(labels),
+    xLabel: i => fechaCorta(labels[i]), tipTitle: i => `${fechaLarga(labels[i])} · ${sv} · ${fmt(rows[i].pct_5xx, 2)} % de 5xx`});
+  table(document.getElementById("calidad-table"), ["Servicio", "Momento", "Peticiones", "p50 (ms)", "p95 (ms)", "% 409", "% 5xx"],
+    C.map(r => [r.service, r.momento, nf.format(r.peticiones), fmt(r.p50_ms, 0), fmt(r.p95_ms, 0), fmt(r.pct_409, 2), fmt(r.pct_5xx, 2)]));
+}
+
+function renderEmbudo() {
+  const E = T.embudo, steps = a => E.filter(r => r.alcance === a).sort((x, y) => x.paso - y.paso).map(r => ({label: r.nombre, value: r.usuarios}));
+  const s = steps("semestre"), v = steps("ventana");
+  funnel(document.getElementById("embudo-semestre"), s);
+  funnel(document.getElementById("embudo-ventana"), v);
+  document.getElementById("embudo-what").textContent =
+    `De ${nf.format(s[0].value)} estudiantes que inician sesión en el semestre, ${pct(s[1].value, s[0].value)} consulta materias o cursos y ` +
+    `${pct(s[2].value, s[0].value)} logra al menos una inscripción. En la ventana de inscripción, ${nf.format(v[2].value)} de ${nf.format(v[0].value)} (${pct(v[2].value, v[0].value)}) se inscriben.`;
+  table(document.getElementById("embudo-table"), ["Alcance", "Paso", "Usuarios", "% del login"],
+    E.map(r => [r.alcance === "semestre" ? "Semestre" : "Ventana 9-13 feb", r.nombre, nf.format(r.usuarios), pct(r.usuarios, E.find(x => x.alcance === r.alcance && x.paso === 1).usuarios)]));
+}
+
+function renderPatron() {
+  const s = state.servicio;
+  const M = Array.from({length: 7}, () => new Array(24).fill(0));
+  for (const r of T.trafico_horario) if (enRango(r.fecha_cot) && (s === "todos" || r.service === s)) M[dow(r.fecha_cot)][r.hora_cot] += r.peticiones;
+  const {max, steps, cuts, min} = heatmap(document.getElementById("patron-chart"), M);
+  const edges = [min].concat(cuts, [max]);
+  const items = steps.map((c, i) => ({color: c, label: `${compact(Math.round(edges[i]))}–${compact(Math.round(edges[i + 1]))}`}))
+    .concat([{color: css("--band"), label: "sin peticiones"}]);
+  legend(document.getElementById("patron-legend"), items);
+  const tot = sum(M.flat()), noche = sum(M, d => sum(d.slice(0, 6)));
+  const dias = FECHAS.filter(enRango), nHab = dias.filter(f => dow(f) < 5).length, nFin = dias.length - nHab;
+  const semana = nHab ? sum(M.slice(0, 5).flat()) / nHab : 0, finde = nFin ? sum(M.slice(5).flat()) / nFin : 0;
+  const comparacion = nHab && nFin ? `un día de fin de semana tiene en promedio el ${pct(finde, semana, 0)} del tráfico de un día hábil.`
+    : "el rango elegido no tiene días hábiles y de fin de semana para compararlos.";
+  let best = [0, 0]; M.forEach((d, i) => d.forEach((v, h) => { if (v > M[best[0]][best[1]]) best = [i, h]; }));
+  document.getElementById("patron-what").textContent =
+    `La celda más cargada es ${DIAS[best[0]]} a las ${String(best[1]).padStart(2, "0")}:00 (${nf.format(M[best[0]][best[1]])} peticiones). ` +
+    `Entre las 00:00 y las 05:59 ocurre solo el ${pct(noche, tot)}; ${comparacion}`;
+  table(document.getElementById("patron-table"), ["Día"].concat([...Array(24).keys()].map(h => String(h).padStart(2, "0"))),
+    M.map((d, i) => [DIAS[i]].concat(d.map(v => nf.format(v)))));
+}
+
+// ---------------------------------------------------------------------------
+// Hallazgos (plantillas: las cifras se calculan de los agregados)
+// ---------------------------------------------------------------------------
+function renderHallazgos() {
+  const el = document.getElementById("hallazgos"); el.replaceChildren();
+  const card = (titulo, parrafos, rec, nota) => {
+    const c = H("article", {class: "finding"}, el); H("h3", {}, c, titulo);
+    for (const p of parrafos) H("p", {}, c, p);
+    const r = H("p", {class: "rec"}, c); H("b", {}, r, "Recomendación: "); r.appendChild(document.createTextNode(rec));
+    if (nota) H("p", {class: "note"}, c, nota);
+  };
+  const R = T.picos_resumen[0], m = SUP.margen_capacidad;
+  const capRep = P.capacidad_por_min.inscripciones * ESCALA;
+  const pico = R.lineas_inscripciones_por_min_pico;
+  const rep = Math.ceil(pico * (1 + m) / capRep);
+  const horas = FECHAS.length * 24;
+  const necesidad = new Map(T.capacidad_hora.map(r => [r.fecha_cot + " " + r.hora_cot, Math.max(1, Math.ceil(r.max_lineas_inscripciones_por_min * (1 + m) / capRep))]));
+  const extra = [...necesidad.entries()].filter(([, n]) => n > 1);
+  const horasExtra = extra.length;
+  const listaHoras = extra.map(([k, n]) => { const h = k.slice(11).padStart(2, "0"); return `${k.slice(0, 10)} de ${h}:00 a ${h}:59, ${n} réplicas`; }).join("; ");
+  const hrProgramado = horas + sum([...necesidad.values()], n => n - 1);
+  const hrFijo = rep * horas;
+  const ap = T.picos_serie_minuto.filter(r => r.ventana === "apertura_9_feb");
+  const ap3 = ap.filter(r => r.minuto_cot.slice(11) >= "08:00" && r.minuto_cot.slice(11) < "11:00");
+  const insc = T.epoca_inscripciones.find(r => r.epoca === "inscripcion");
+  card("1 · El pico es la apertura: Inscripciones necesita " + rep + " réplicas solo " + (horasExtra === 1 ? "esa hora" : "esas horas"),
+    [`El ${fmt(100 * P.apertura.participacion, 0)} % de los estudiantes entra el lunes de la apertura desde las ${String(P.apertura.hora).padStart(2, "0")}:00 ` +
+     `(la mitad en los primeros minutos), con varios intentos seguidos por la escasez de cupos. Entre las 08:00 y las 11:00 se registran ${pct(sum(ap3, r => r.r201), insc.r201, 0)} de las inscripciones exitosas de la época de inscripción.`,
+     `En el minuto pico, Inscripciones recibe ${nf.format(pico)} peticiones por minuto. Con ${nf.format(capRep)} por réplica (capacidad del modelo) y un margen del ${fmt(100 * m, 0)} %, ` +
+     `hacen falta ⌈${nf.format(pico)} × ${fmt(1 + m, 1)} / ${nf.format(capRep)}⌉ = ${rep} réplicas. Solo ${horasExtra} de las ${nf.format(horas)} horas del semestre ${horasExtra === 1 ? "necesita" : "necesitan"} más de una.`],
+    `escalado programado: ${rep} réplicas desde 30 minutos antes de la apertura y solo en ${horasExtra === 1 ? "la hora que lo necesita" : "las " + horasExtra + " horas que lo necesitan"} (${listaHoras}); 1 réplica el resto del semestre. ` +
+    `Son ${nf.format(hrProgramado)} horas-réplica frente a ${nf.format(hrFijo)} si se mantienen ${rep} réplicas todo el semestre (${pct(hrFijo - hrProgramado, hrFijo, 0)} menos).`,
+    `Supuestos: capacidad por réplica de ${nf.format(capRep)} líneas/min (PARAMS del simulador) y margen del ${fmt(100 * m, 0)} %.`);
+
+  const intentos = sum(ap3, r => r.post), f409 = sum(ap3, r => r.r409), f5xx = sum(ap3, r => r.r5xx);
+  const minSobre = ap.filter(r => r.r5xx > 0).length;
+  const cohortes = Math.ceil(pico * (1 + m) / capRep);
+  const sinCupo = T.epoca_inscripciones.find(r => r.epoca === "inscripcion");
+  card("2 · Controlar el cupo en la apertura: sala de espera o cohortes",
+    [`Entre las 08:00 y las 11:00 del lunes de apertura hubo ${nf.format(intentos)} intentos de inscripción: ${nf.format(f409)} terminaron en 409 y ${nf.format(f5xx)} en 5xx. ` +
+     `Es decir, ${pct(f409 + f5xx, intentos, 0)} de los intentos fallaron. Hubo 5xx en ${minSobre} minutos, cuando la carga superó la capacidad.`,
+     `En toda la época de inscripción hubo ${nf.format(sinCupo.r409)} respuestas 409 frente a ${nf.format(sinCupo.r201)} inscripciones exitosas: cada estudiante sin cupo reintenta en otro curso.`],
+    `una sala de espera virtual que admita como máximo la capacidad por minuto evitaría los ${nf.format(f5xx)} 5xx y sus reintentos; ` +
+    `si además muestra los cupos en vivo antes de enviar, evita la mayor parte de los ${nf.format(f409)} 409: hasta ${nf.format(f409 + f5xx)} intentos fallidos menos (${pct(f409 + f5xx, intentos, 0)} de los de la apertura). ` +
+    `Sin más réplicas, otra opción es abrir en ${cohortes} cohortes de ${SUP.minutos_por_cohorte} minutos, por ejemplo por programa o por promedio.`,
+    `Cálculo de cohortes: ⌈pico × (1 + margen) / capacidad de una réplica⌉.`);
+
+  const gwEpoca = {}, catEpoca = {}, hitEpoca = {}, missEpoca = {};
+  for (const r of T.trafico_diario) if (r.service === "gateway") gwEpoca[r.epoca] = (gwEpoca[r.epoca] || 0) + r.peticiones;
+  for (const r of T.cache_diario) { const e = EPOCA_DE[r.fecha_cot]; catEpoca[e] = (catEpoca[e] || 0) + r.get_catalogo; hitEpoca[e] = (hitEpoca[e] || 0) + r.hits; missEpoca[e] = (missEpoca[e] || 0) + r.misses; }
+  const cupI = T.cupos_por_epoca.find(r => r.epoca === "inscripcion"), cupC = T.cupos_por_epoca.find(r => r.epoca === "clases");
+  const segEntre = 60 / Math.max(1, cupI.max_cambios_por_min), minEntreClases = 1440 / Math.max(0.001, cupC.cambios_por_dia);
+  const ttlClases = Math.max(5, Math.min(30, Math.floor(minEntreClases / 2 / 5) * 5));
+  const ttlActual = SUP.ttl_cache_gateway_s;
+  card("3 · TTL del caché: corto en la inscripción, largo en clases",
+    [`Los GET de catálogo (materias, cursos y contenido) son el ${pct(catEpoca.clases, gwEpoca.clases, 0)} del tráfico del gateway en clases y el ${pct(catEpoca.inscripcion, gwEpoca.inscripcion, 0)} en la inscripción. ` +
+     `Con el TTL actual de ${ttlActual} s aciertan el ${pct(hitEpoca.inscripcion, catEpoca.inscripcion, 0)} en la inscripción y el ${pct(hitEpoca.clases, catEpoca.clases, 0)} en clases (con poco tráfico la entrada vence antes de reusarse).`,
+     `En el minuto pico, los cupos cambian ${nf.format(cupI.max_cambios_por_min)} veces por minuto (uno cada ${fmt(segEntre, 2)} s). En clases cambian ${fmt(cupC.cambios_por_dia, 0)} veces al día: uno cada ${fmt(minEntreClases, 0)} minutos.`],
+    `en la ventana de inscripción, no cachear el cupo disponible (un TTL de ${ttlActual} s sirve cupos viejos que terminan en 409) y dejar un TTL de 5 a 10 s para el resto del catálogo. ` +
+    `En clases, subir el TTL a ${ttlClases} minutos e invalidar al inscribir o cancelar (como ya hace el Gateway), para aumentar los aciertos con poco tráfico.`,
+    `El TTL de ${ttlActual} s es el valor por defecto de CACHE_TTL_SEGUNDOS en el Gateway real; la invalidación al escribir también es la del Gateway.`);
+
+  const bytesTotal = sum(T.lago_particiones, r => r.bytes), dias = FECHAS.length, filas = META.filas_totales;
+  const mes = {};
+  for (const r of T.lago_particiones) { const k = r.fecha_utc.slice(0, 7); mes[k] = (mes[k] || 0) + r.bytes; }
+  const meses = Object.entries(mes).sort().filter(([k]) => k <= FECHAS[FECHAS.length - 1].slice(0, 7));
+  const MB = b => b / 1048576, GB = b => b / 1073741824;
+  const porDia = bytesTotal / dias, anio = porDia * 365;
+  const ret = SUP.retencion_dias_datos_reales, precio = SUP.precio_almacenamiento_usd_gb_mes;
+  const bd = sum(T.base_datos, r => r.filas), bdAnio = bd * 2 * SUP.bytes_por_fila_bd;
+  const mesMax = meses.reduce((a, b) => b[1] > a[1] ? b : a, meses[0]);
+  card("4 · Tamaño de la base y del datalake",
+    [`El lago guarda ${nf.format(filas)} filas en ${dias} días (${compact(filas / dias)} por día). Compactado ocupa ${fmt(MB(bytesTotal), 1)} MB, ${fmt(MB(porDia) * 30, 1)} MB por mes en promedio ` +
+     `(el mes más pesado es ${mesMax[0]}, con ${fmt(MB(mesMax[1]), 1)} MB). A este ritmo, un año serían ${fmt(MB(anio), 0)} MB.`,
+     `La base de Inscripciones acumula ${nf.format(bd)} filas nuevas por semestre (inscripciones, notas e historial): unas ${fmt(MB(bdAnio), 1)} MB al año con ${SUP.bytes_por_fila_bd} bytes por fila.`],
+    `con la retención de ${ret} días de los datos reales, el bucket guarda unos ${fmt(MB(porDia * ret), 1)} MB: ${usd(GB(porDia * ret) * precio)} al mes. ` +
+    `Guardar un año completo costaría ${usd(GB(anio) * precio)} al mes. El costo no limita: conviene compactar todos los días y mantener la retención de ${ret} días (los datos simulados se conservan, bajo su prefijo, hasta la sustentación). ` +
+    `Para la base, ${fmt(MB(bdAnio), 1)} MB al año es un volumen pequeño: lo que hay que dimensionar son las escrituras por minuto de la apertura (hallazgo 1), no el almacenamiento.`,
+    `Supuestos: US$ ${precio} por GB-mes (S3 Standard, referencia) y ${SUP.bytes_por_fila_bd} bytes por fila con índices. Datos simulados por 1 semestre; el año asume 2 semestres.`);
+}
+
+// ---------------------------------------------------------------------------
+// Encabezado y render
+// ---------------------------------------------------------------------------
+function renderEncabezado() {
+  const sim = META.simulador, pob = P.poblacion;
+  document.getElementById("titulo").textContent = META.titulo + " · Analítica del datalake";
+  const meta = document.getElementById("meta"); meta.replaceChildren();
+  const add = (k, v) => { meta.appendChild(document.createTextNode(k + " ")); H("b", {}, meta, v); meta.appendChild(document.createTextNode("   ")); };
+  add("Fuente:", `${META.fuente.lago} (${META.fuente.motor})`);
+  add("Rango:", `${META.rango.desde_cot.slice(0, 16).replace("T", " ")} a ${META.rango.hasta_cot.slice(0, 16).replace("T", " ")} hora de Colombia`);
+  add("Generado:", META.generado_en_utc.replace("T", " ").replace("+00:00", " UTC"));
+  add("Filas:", nf.format(META.filas_totales));
+  add("Semilla:", String(sim.seed ?? "desconocida"));
+  document.getElementById("sim-corto").textContent =
+    `Semestre hipotético generado con generate_semestre.py (semilla ${sim.seed}): ids sintéticos, ningún dato real.`;
+  document.getElementById("sim-resumen").textContent =
+    `Datos simulados. Semestre hipotético del ${sim.start} (${sim.days} días) generado con generate_semestre.py, semilla ${sim.seed}, escala ${sim.scale}: ` +
+    `${nf.format(Math.round(pob.estudiantes * (sim.scale || 1)))} estudiantes, ${nf.format(Math.round(pob.docentes * (sim.scale || 1)))} docentes (rol ADMIN) y ${nf.format(Math.round(pob.admins * (sim.scale || 1)))} secretarías con ids sintéticos. ` +
+    `Apertura el ${P.apertura.fecha.split("-").reverse().join("/")} a las ${P.apertura.hora}:00 con el ${fmt(100 * P.apertura.participacion, 0)} % de los estudiantes. ` +
+    `Capacidad de Inscripciones: ${nf.format(P.capacidad_por_min.inscripciones)} líneas/min; los 503 aparecen por encima de ${P.carga.umbral_503} veces la capacidad.`;
+  document.getElementById("pie").textContent = `Archivos: ${Object.keys(META.archivos).length} agregados en agregados/ (export_agregados.py) incrustados en este HTML por build_dashboard.py. ` + (sim.nota ? "Nota del simulador: " + sim.nota : "");
+}
+function renderFiltered() { renderTrafico(); renderMezcla(); renderCalidad(); renderPatron(); }
+function renderAll() { renderEncabezado(); renderTrafico(); renderPicos(); renderMezcla(); renderCalidad(); renderEmbudo(); renderPatron(); renderHallazgos(); }
+syncInputs(); fPreset.value = "todo";
+renderAll();
+let rz; window.addEventListener("resize", () => { clearTimeout(rz); rz = setTimeout(renderAll, 150); });
+</script>
+</body>
+</html>

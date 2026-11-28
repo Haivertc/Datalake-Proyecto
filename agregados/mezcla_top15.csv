@@ -1,0 +1,16 @@
+method,route,peticiones,pct
+POST,/api/auth/login,179414,19.81
+GET,/api/inscripciones,161471,17.83
+GET,/api/materias/:id/contenido-tematico,122711,13.55
+GET,/api/inscripciones/:id,107594,11.88
+GET,/api/estudiantes/:id/detalle,97305,10.74
+GET,/api/materias/cursos/:id,92319,10.19
+POST,/api/inscripciones,38558,4.26
+GET,/api/materias,33585,3.71
+GET,/api/materias/cursos,29684,3.28
+GET,/api/cursos/:id/detalle,13207,1.46
+DELETE,/api/inscripciones/:id,11250,1.24
+POST,/api/inscripciones/:id/notas,9960,1.1
+GET,/api/estudiantes,2682,0.3
+POST,/api/inscripciones/:id/historial,1634,0.18
+POST,/api/estudiantes/:id/fotografia,1383,0.15

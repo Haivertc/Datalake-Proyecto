@@ -78,6 +78,8 @@ Las guías del profesor están en `docs/`:
 | `generate_requests.py` | RAW de ejemplo con trazas realistas (base del simulador) |
 | `generate_semestre.py` | Simulador del semestre (paso 7): seis meses, unos 3000 estudiantes, picos de inscripción. Supuestos en [SUPUESTOS.md](SUPUESTOS.md) |
 | `analisis_semestre.py` | Verifica los picos y las épocas sobre el lago simulado |
+| `export_agregados.py` | Agregados del semestre simulado (un CSV por vista y `metadata.json`) para el artefacto de analítica (paso 8) |
+| `build_dashboard.py` | Construye `dashboard/index.html`, autocontenido, con los agregados incrustados |
 | `tests/` | pytest |
 
 ## Contrato de entrada
@@ -345,6 +347,46 @@ inscripciones**: en los primeros 12 minutos entra el 50 % de los estudiantes
 (se inscriben solos en 1 a 3 cursos) y el 40 % de las secretarías (ADMIN, 2 a 5
 inscripciones), todos concentrados en los cursos más pedidos. Eso produce la
 contienda por el último cupo que se ve en q7.
+
+### Artefacto de analítica (paso 8)
+
+Sección 11 de la guía. Para regenerarlo:
+
+```bash
+python export_agregados.py --root datalake_sim --out agregados
+python build_dashboard.py
+```
+
+Después se abre `dashboard/index.html` con doble clic: funciona sin internet y
+sin el lago.
+
+**export_agregados.py** consulta el lago con DuckDB (`SET TimeZone='UTC'`).
+Escribe en `agregados/` un CSV por vista y `metadata.json`, que trae:
+
+- la fuente;
+- el rango de fechas;
+- las filas totales;
+- la fecha de generación;
+- la semilla y los `PARAMS` del simulador (leídos de `datalake_sim/simulacion.json`, que escribe `generate_semestre.py`);
+- los supuestos de los hallazgos que no salen del lago: margen de capacidad, precio por GB-mes, retención, bytes por fila y TTL del Gateway.
+
+Las fechas y horas de las vistas están en hora de Colombia (UTC-5), y las
+columnas lo dicen (`fecha_cot`, `hora_cot`, `minuto_cot`).
+
+**build_dashboard.py** toma `dashboard/plantilla.html`, que lleva el CSS y los
+gráficos SVG hechos en JavaScript propio (sin CDN ni librerías). Le incrusta
+todos los CSV y `metadata.json` como JSON y escribe `dashboard/index.html`.
+Si algún día se agrega una librería, se guarda en `dashboard/vendor/*.js` y el
+script la incrusta en el HTML.
+
+El dashboard tiene:
+
+- **Rótulo "DATOS SIMULADOS"**, fijo arriba, con el enlace a `SUPUESTOS.md` y un resumen de los supuestos.
+- **Encabezado** con la fuente, el rango y la fecha de generación.
+- **Filtros** de rango de fechas (épocas como atajos, o un rango propio) y de servicio. Aplican a tráfico, mezcla, la serie de latencia y el patrón; cada vista dice si aplican.
+- **Las seis vistas de la guía:** tráfico diario con los días pico, picos de inscripción, mezcla de peticiones, calidad en los picos, embudo y patrón horario y semanal.
+- **Cuatro hallazgos** cuyas cifras se calculan en el navegador a partir de los agregados.
+- **Por vista:** tabla para ver los valores sin pasar el mouse, tooltip y tema claro y oscuro.
 
 ## Política de redacción
 

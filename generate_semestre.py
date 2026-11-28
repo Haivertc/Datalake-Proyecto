@@ -597,6 +597,25 @@ class Semester:
         return stats
 
 
+MANIFEST = "simulacion.json"
+
+
+def write_manifest(root, start: date, days: int, students: int, seed: int, scale: float,
+                   params=PARAMS, nota: str | None = None) -> Path:
+    """Deja en <root>/simulacion.json la semilla y los parámetros usados, para que
+    export_agregados.py los ponga en metadata.json (nunca se escriben a mano)."""
+    import json
+    data = {"script": "generate_semestre.py", "start": start.isoformat(), "days": days,
+            "students": students, "seed": seed, "scale": scale,
+            "generado_en": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+            "params": json.loads(json.dumps(params))}
+    if nota:
+        data["nota"] = nota
+    path = Path(root) / MANIFEST
+    path.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+    return path
+
+
 def main(argv=None) -> int:
     for stream in (sys.stdout, sys.stderr):
         try:
@@ -633,6 +652,7 @@ def main(argv=None) -> int:
           f"los {d['top_n']} cursos más pedidos tienen {d['cupos_top']} cupos para una demanda "
           f"esperada de ~{d['demanda_top_esperada']}")
     stats = sim.run()
+    write_manifest(args.root, args.start, args.days, args.students, args.seed, args.scale)
     print(f"RAW generado en {raw}")
     print(f"  líneas: {stats['lineas']}  archivos: {stats['archivos']}  "
           f"tamaño: {stats['bytes_raw'] / 2**20:.1f} MB  tiempo: {stats['segundos']} s")
