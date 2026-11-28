@@ -2,6 +2,7 @@
 datalake/
 datalake_sim/
 datalake_sim_*/
+datalake_real/
 raw/
 lake/
 quarantine/
