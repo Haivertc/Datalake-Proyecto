@@ -9,17 +9,17 @@
   "zona_horaria_vistas": "America/Bogota (UTC-5): fechas y horas de las vistas en hora de Colombia",
   "rango": {
     "desde_utc": "2026-02-01T11:35:51.235000+00:00",
-    "hasta_utc": "2026-08-01T04:40:03.048000+00:00",
+    "hasta_utc": "2026-08-01T04:28:42.586000+00:00",
     "desde_cot": "2026-02-01T06:35:51.235000",
-    "hasta_cot": "2026-07-31T23:40:03.048000"
+    "hasta_cot": "2026-07-31T23:28:42.586000"
   },
-  "filas_totales": 2761526,
+  "filas_totales": 2805966,
   "lago": {
     "particiones": 910,
     "archivos": 910,
-    "bytes": 62950404
+    "bytes": 63179017
   },
-  "generado_en_utc": "2026-11-28T05:37:56+00:00",
+  "generado_en_utc": "2026-11-28T06:22:59+00:00",
   "simulador": {
     "script": "generate_semestre.py",
     "start": "2026-02-01",
@@ -27,7 +27,7 @@
     "students": 3000,
     "seed": 42,
     "scale": 1.0,
-    "generado_en": "2026-11-28T05:30:03+00:00",
+    "generado_en": "2026-11-28T05:57:50+00:00",
     "params": {
       "periodo": "2026-1",
       "poblacion": {
@@ -152,11 +152,18 @@
         "hasta_hora": 18,
         "participacion": 0.6
       },
-      "capacidad_por_min": {
-        "gateway": 3000,
+      "replicas": {
+        "gateway": 2,
+        "auth": 1,
+        "estudiantes": 1,
+        "materias": 2,
+        "inscripciones": 1
+      },
+      "capacidad_por_replica_por_min": {
+        "gateway": 1500,
         "auth": 900,
         "estudiantes": 1500,
-        "materias": 2000,
+        "materias": 1000,
         "inscripciones": 700
       },
       "carga": {
@@ -168,22 +175,9 @@
         "max_503": 0.4,
         "umbral_502": 1.3,
         "pendiente_502": 0.08,
-        "max_502": 0.1,
-        "umbral_replicas": 0.4
+        "max_502": 0.1
       },
-      "replicas_pico": {
-        "gateway": [
-          "ip-10-0-1-11",
-          "ip-10-0-2-12",
-          "ip-10-0-3-13",
-          "ip-10-0-4-14"
-        ],
-        "inscripciones": [
-          "ip-10-0-1-51",
-          "ip-10-0-2-52",
-          "ip-10-0-3-53"
-        ]
-      },
+      "sesiones_sin_catalogo": 0.12,
       "epocas": {
         "preinicio": {
           "sesiones_semana": {
@@ -270,8 +264,8 @@
               "listar_cursos": 2,
               "ver_curso": 2,
               "detalle_estudiante": 1,
-              "cancelar": 1,
-              "cambio": 1.2,
+              "cancelar": 0.5,
+              "cambio": 0.6,
               "inscribir": 2,
               "token_expirado": 0.1
             },
@@ -464,8 +458,7 @@
           }
         }
       }
-    },
-    "nota": "Escrito después de la corrida con los parámetros del comando registrado en evidencias/simulacion/1_generate.txt (PARAMS sin cambios desde el commit 29e38d5)."
+    }
   },
   "supuestos_hallazgos": {
     "margen_capacidad": 0.3,
@@ -479,19 +472,19 @@
   },
   "archivos": {
     "trafico_diario.csv": 905,
-    "trafico_horario.csv": 18450,
+    "trafico_horario.csv": 18612,
     "matriz_semana_hora.csv": 168,
     "picos_serie_minuto.csv": 632,
     "picos_resumen.csv": 1,
     "picos_top_minutos.csv": 10,
-    "mezcla_diaria.csv": 4996,
+    "mezcla_diaria.csv": 4979,
     "mezcla_top15.csv": 15,
-    "mezcla_por_epoca.csv": 92,
+    "mezcla_por_epoca.csv": 91,
     "calidad_resumen.csv": 10,
     "calidad_horas_pico.csv": 38,
     "calidad_diaria.csv": 905,
     "embudo.csv": 6,
-    "capacidad_hora.csv": 3714,
+    "capacidad_hora.csv": 3755,
     "cache_diario.csv": 181,
     "cupos_por_epoca.csv": 7,
     "epoca_inscripciones.csv": 7,

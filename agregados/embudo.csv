@@ -1,7 +1,7 @@
 alcance,paso,nombre,usuarios
-ventana,1,login 200 (auth),2981
-ventana,2,consulta materias o cursos,2976
-ventana,3,POST /api/inscripciones 201,2853
+ventana,1,login 200 (auth),2990
+ventana,2,consulta materias o cursos antes de inscribirse,2528
+ventana,3,POST /api/inscripciones 201,2411
 semestre,1,login 200 (auth),3000
-semestre,2,consulta materias o cursos,3000
-semestre,3,POST /api/inscripciones 201,2896
+semestre,2,consulta materias o cursos antes de inscribirse,2844
+semestre,3,POST /api/inscripciones 201,2743

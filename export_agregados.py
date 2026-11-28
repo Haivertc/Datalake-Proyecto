@@ -208,21 +208,24 @@ def funnel_sql() -> str:
             SELECT user_hash, min(ts) AS t0 FROM dlk
             WHERE service = 'auth' AND method = 'POST' AND route = '/api/auth/login' AND status = 200
               AND role = 'ESTUDIANTE' AND user_hash IS NOT NULL {where} GROUP BY 1),
-        consulta_{alcance} AS (
-            SELECT DISTINCT d.user_hash FROM dlk d JOIN login_{alcance} l USING (user_hash)
-            WHERE {CATALOGO.replace('service', 'd.service').replace('method', 'd.method').replace('route', 'd.route')}
-              AND d.status < 400 AND d.ts >= l.t0 {where.replace('ts', 'd.ts')}),
-        inscribe_{alcance} AS (
-            SELECT DISTINCT d.user_hash FROM dlk d JOIN consulta_{alcance} USING (user_hash)
-            JOIN login_{alcance} l USING (user_hash)
+        primera_{alcance} AS (
+            SELECT d.user_hash, min(d.ts) AS t1 FROM dlk d JOIN login_{alcance} l USING (user_hash)
             WHERE d.service = 'gateway' AND d.method = 'POST' AND d.route = '/api/inscripciones'
-              AND d.status = 201 AND d.ts >= l.t0 {where.replace('ts', 'd.ts')})"""
+              AND d.status = 201 AND d.ts >= l.t0 {where.replace('ts', 'd.ts')} GROUP BY 1),
+        consulta_{alcance} AS (
+            -- embudo ordenado: consultó el catálogo ANTES de su primera inscripción
+            SELECT DISTINCT d.user_hash FROM dlk d JOIN login_{alcance} l USING (user_hash)
+            LEFT JOIN primera_{alcance} p USING (user_hash)
+            WHERE {CATALOGO.replace('service', 'd.service').replace('method', 'd.method').replace('route', 'd.route')}
+              AND d.status < 400 AND d.ts >= l.t0 AND (p.t1 IS NULL OR d.ts < p.t1) {where.replace('ts', 'd.ts')}),
+        inscribe_{alcance} AS (
+            SELECT user_hash FROM primera_{alcance} JOIN consulta_{alcance} USING (user_hash))"""
     ventana = f"AND strftime(ts - INTERVAL 5 HOUR, '%m-%d') BETWEEN '02-09' AND '02-13'"
     union = []
     for alcance in ("semestre", "ventana"):
         union += [
             f"SELECT '{alcance}' AS alcance, 1 AS paso, 'login 200 (auth)' AS nombre, (SELECT count(*) FROM login_{alcance}) AS usuarios",
-            f"SELECT '{alcance}', 2, 'consulta materias o cursos', (SELECT count(*) FROM consulta_{alcance})",
+            f"SELECT '{alcance}', 2, 'consulta materias o cursos antes de inscribirse', (SELECT count(*) FROM consulta_{alcance})",
             f"SELECT '{alcance}', 3, 'POST /api/inscripciones 201', (SELECT count(*) FROM inscribe_{alcance})",
         ]
     return "WITH " + ",".join([steps("semestre", ""), steps("ventana", ventana)]) + "\n" + \

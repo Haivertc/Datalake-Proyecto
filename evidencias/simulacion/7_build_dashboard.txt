@@ -1,0 +1,2 @@
+$ python build_dashboard.py
+C:\Users\ASUS\OneDrive\Documentos\Sistemas Distribuidos\Laboratorio_4\Datalake-Proyecto\dashboard\index.html: 494 KB, 19 tablas incrustadas, sin librerías externas

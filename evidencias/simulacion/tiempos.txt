@@ -1,7 +1,13 @@
-1_generate.txt: 229 s
-RAW: 857.9 MB
-2_collector.txt: 694 s
-3_report_antes.txt: 463 s
-4_compact.txt: 146 s
-5_report_despues.txt: 19 s
+1_generate.txt: 248 s
+2_collector.txt: 982 s
+3_report_antes.txt: 401 s
+4_compact.txt: 96 s
+5_report_despues.txt: 15 s
+6_export_agregados.txt: 15 s
+7_build_dashboard.txt: 1 s
+8_analisis_semestre.txt: 5 s
+9_q1.txt: 1 s
+9_q3.txt: 2 s
+9_q7.txt: 1 s
+9_q9.txt: 2 s
 listo

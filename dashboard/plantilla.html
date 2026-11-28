@@ -677,7 +677,7 @@ function renderEmbudo() {
   funnel(document.getElementById("embudo-semestre"), s);
   funnel(document.getElementById("embudo-ventana"), v);
   document.getElementById("embudo-what").textContent =
-    `De ${nf.format(s[0].value)} estudiantes que inician sesión en el semestre, ${pct(s[1].value, s[0].value)} consulta materias o cursos y ` +
+    `De ${nf.format(s[0].value)} estudiantes que inician sesión en el semestre, ${pct(s[1].value, s[0].value)} consulta el catálogo antes de su primera inscripción y ` +
     `${pct(s[2].value, s[0].value)} logra al menos una inscripción. En la ventana de inscripción, ${nf.format(v[2].value)} de ${nf.format(v[0].value)} (${pct(v[2].value, v[0].value)}) se inscriben.`;
   table(document.getElementById("embudo-table"), ["Alcance", "Paso", "Usuarios", "% del login"],
     E.map(r => [r.alcance === "semestre" ? "Semestre" : "Ventana 9-13 feb", r.nombre, nf.format(r.usuarios), pct(r.usuarios, E.find(x => x.alcance === r.alcance && x.paso === 1).usuarios)]));
@@ -717,31 +717,38 @@ function renderHallazgos() {
     if (nota) H("p", {class: "note"}, c, nota);
   };
   const R = T.picos_resumen[0], m = SUP.margen_capacidad;
-  const capRep = P.capacidad_por_min.inscripciones * ESCALA;
+  // Arquitectura actual del simulador: réplicas fijas; capacidad efectiva = réplicas × capacidad por réplica
+  const actual = P.replicas.inscripciones;
+  const capRep = P.capacidad_por_replica_por_min.inscripciones * ESCALA, capActual = actual * capRep;
   const pico = R.lineas_inscripciones_por_min_pico;
-  const rep = Math.ceil(pico * (1 + m) / capRep);
+  const necesarias = Math.ceil(pico * (1 + m) / capRep), rep = Math.max(actual, necesarias);
   const horas = FECHAS.length * 24;
-  const necesidad = new Map(T.capacidad_hora.map(r => [r.fecha_cot + " " + r.hora_cot, Math.max(1, Math.ceil(r.max_lineas_inscripciones_por_min * (1 + m) / capRep))]));
-  const extra = [...necesidad.entries()].filter(([, n]) => n > 1);
+  const necesidad = new Map(T.capacidad_hora.map(r => [r.fecha_cot + " " + r.hora_cot,
+    Math.max(actual, Math.ceil(r.max_lineas_inscripciones_por_min * (1 + m) / capRep))]));
+  const extra = [...necesidad.entries()].filter(([, n]) => n > actual);
   const horasExtra = extra.length;
   const listaHoras = extra.map(([k, n]) => { const h = k.slice(11).padStart(2, "0"); return `${k.slice(0, 10)} de ${h}:00 a ${h}:59, ${n} réplicas`; }).join("; ");
-  const hrProgramado = horas + sum([...necesidad.values()], n => n - 1);
+  const hrProgramado = horas * actual + sum([...necesidad.values()], n => n - actual);
   const hrFijo = rep * horas;
   const ap = T.picos_serie_minuto.filter(r => r.ventana === "apertura_9_feb");
   const ap3 = ap.filter(r => r.minuto_cot.slice(11) >= "08:00" && r.minuto_cot.slice(11) < "11:00");
   const insc = T.epoca_inscripciones.find(r => r.epoca === "inscripcion");
-  card("1 · El pico es la apertura: Inscripciones necesita " + rep + " réplicas solo " + (horasExtra === 1 ? "esa hora" : "esas horas"),
-    [`El ${fmt(100 * P.apertura.participacion, 0)} % de los estudiantes entra el lunes de la apertura desde las ${String(P.apertura.hora).padStart(2, "0")}:00 ` +
-     `(la mitad en los primeros minutos), con varios intentos seguidos por la escasez de cupos. Entre las 08:00 y las 11:00 se registran ${pct(sum(ap3, r => r.r201), insc.r201, 0)} de las inscripciones exitosas de la época de inscripción.`,
-     `En el minuto pico, Inscripciones recibe ${nf.format(pico)} peticiones por minuto. Con ${nf.format(capRep)} por réplica (capacidad del modelo) y un margen del ${fmt(100 * m, 0)} %, ` +
-     `hacen falta ⌈${nf.format(pico)} × ${fmt(1 + m, 1)} / ${nf.format(capRep)}⌉ = ${rep} réplicas. Solo ${horasExtra} de las ${nf.format(horas)} horas del semestre ${horasExtra === 1 ? "necesita" : "necesitan"} más de una.`],
-    `escalado programado: ${rep} réplicas desde 30 minutos antes de la apertura y solo en ${horasExtra === 1 ? "la hora que lo necesita" : "las " + horasExtra + " horas que lo necesitan"} (${listaHoras}); 1 réplica el resto del semestre. ` +
-    `Son ${nf.format(hrProgramado)} horas-réplica frente a ${nf.format(hrFijo)} si se mantienen ${rep} réplicas todo el semestre (${pct(hrFijo - hrProgramado, hrFijo, 0)} menos).`,
-    `Supuestos: capacidad por réplica de ${nf.format(capRep)} líneas/min (PARAMS del simulador) y margen del ${fmt(100 * m, 0)} %.`);
-
   const intentos = sum(ap3, r => r.post), f409 = sum(ap3, r => r.r409), f5xx = sum(ap3, r => r.r5xx);
   const minSobre = ap.filter(r => r.r5xx > 0).length;
-  const cohortes = Math.ceil(pico * (1 + m) / capRep);
+  const total5xx = sum(T.epoca_inscripciones, r => r.r5xx);
+  const replicasTxt = n => n + (n === 1 ? " réplica" : " réplicas");
+  card(`1 · El pico es la apertura: con ${replicasTxt(actual)}, Inscripciones se satura; hacen falta ${rep} solo ${horasExtra === 1 ? "esa hora" : "esas horas"}`,
+    [`El ${fmt(100 * P.apertura.participacion, 0)} % de los estudiantes entra el lunes de la apertura desde las ${String(P.apertura.hora).padStart(2, "0")}:00 ` +
+     `(la mitad en los primeros minutos), con varios intentos seguidos por la escasez de cupos. Entre las 08:00 y las 11:00 se registran ${pct(sum(ap3, r => r.r201), insc.r201, 0)} de las inscripciones exitosas de la época de inscripción.`,
+     `Con la arquitectura actual (${replicasTxt(actual)} de Inscripciones, ${nf.format(capActual)} peticiones por minuto, sin autoescalado) se observan ${nf.format(f5xx)} respuestas 5xx entre las 08:00 y las 11:00 de la apertura, ` +
+     `en ${minSobre} minutos, y ${nf.format(total5xx)} en todo el semestre. En el minuto pico, Inscripciones recibe ${nf.format(pico)} peticiones por minuto: ${fmt(pico / capActual, 1)} veces su capacidad.`],
+    `con ⌈${nf.format(pico)} × ${fmt(1 + m, 1)} / ${nf.format(capRep)}⌉ = ${necesarias} réplicas durante la apertura ` +
+    `(${horasExtra === 1 ? "la única hora que lo necesita" : "las " + horasExtra + " horas que lo necesitan"}: ${listaHoras}), programadas desde 30 minutos antes, y ${replicasTxt(actual)} el resto del semestre. ` +
+    `Son ${nf.format(hrProgramado)} horas-réplica frente a ${nf.format(hrFijo)} si se mantienen ${rep} réplicas todo el semestre (${pct(hrFijo - hrProgramado, hrFijo, 0)} menos). ` +
+    `El pico medido incluye los reintentos que provocan los 5xx, así que la cifra es conservadora.`,
+    `Supuestos: ${nf.format(capRep)} peticiones por minuto por réplica de Inscripciones (PARAMS del simulador) y margen del ${fmt(100 * m, 0)} %. El simulador mantiene las réplicas fijas; la recomendación de escalar sale de este análisis.`);
+
+  const cohortes = Math.ceil(pico * (1 + m) / capActual);
   const sinCupo = T.epoca_inscripciones.find(r => r.epoca === "inscripcion");
   card("2 · Controlar el cupo en la apertura: sala de espera o cohortes",
     [`Entre las 08:00 y las 11:00 del lunes de apertura hubo ${nf.format(intentos)} intentos de inscripción: ${nf.format(f409)} terminaron en 409 y ${nf.format(f5xx)} en 5xx. ` +
@@ -750,7 +757,7 @@ function renderHallazgos() {
     `una sala de espera virtual que admita como máximo la capacidad por minuto evitaría los ${nf.format(f5xx)} 5xx y sus reintentos; ` +
     `si además muestra los cupos en vivo antes de enviar, evita la mayor parte de los ${nf.format(f409)} 409: hasta ${nf.format(f409 + f5xx)} intentos fallidos menos (${pct(f409 + f5xx, intentos, 0)} de los de la apertura). ` +
     `Sin más réplicas, otra opción es abrir en ${cohortes} cohortes de ${SUP.minutos_por_cohorte} minutos, por ejemplo por programa o por promedio.`,
-    `Cálculo de cohortes: ⌈pico × (1 + margen) / capacidad de una réplica⌉.`);
+    `Cálculo de cohortes: ⌈pico × (1 + margen) / capacidad actual (${nf.format(capActual)} por minuto)⌉.`);
 
   const gwEpoca = {}, catEpoca = {}, hitEpoca = {}, missEpoca = {};
   for (const r of T.trafico_diario) if (r.service === "gateway") gwEpoca[r.epoca] = (gwEpoca[r.epoca] || 0) + r.peticiones;
@@ -805,7 +812,8 @@ function renderEncabezado() {
     `Datos simulados. Semestre hipotético del ${sim.start} (${sim.days} días) generado con generate_semestre.py, semilla ${sim.seed}, escala ${sim.scale}: ` +
     `${nf.format(Math.round(pob.estudiantes * (sim.scale || 1)))} estudiantes, ${nf.format(Math.round(pob.docentes * (sim.scale || 1)))} docentes (rol ADMIN) y ${nf.format(Math.round(pob.admins * (sim.scale || 1)))} secretarías con ids sintéticos. ` +
     `Apertura el ${P.apertura.fecha.split("-").reverse().join("/")} a las ${P.apertura.hora}:00 con el ${fmt(100 * P.apertura.participacion, 0)} % de los estudiantes. ` +
-    `Capacidad de Inscripciones: ${nf.format(P.capacidad_por_min.inscripciones)} líneas/min; los 503 aparecen por encima de ${P.carga.umbral_503} veces la capacidad.`;
+    `Arquitectura actual sin autoescalado: Inscripciones con ${P.replicas.inscripciones} ${P.replicas.inscripciones === 1 ? "réplica" : "réplicas"} de ${nf.format(P.capacidad_por_replica_por_min.inscripciones)} peticiones/min y gateway con ${P.replicas.gateway} ${P.replicas.gateway === 1 ? "réplica" : "réplicas"} de ${nf.format(P.capacidad_por_replica_por_min.gateway)}; ` +
+    `los 503 aparecen por encima de ${P.carga.umbral_503} vez la capacidad efectiva. El ${fmt(100 * P.sesiones_sin_catalogo, 0)} % de las sesiones no pasa por el catálogo.`;
   document.getElementById("pie").textContent = `Archivos: ${Object.keys(META.archivos).length} agregados en agregados/ (export_agregados.py) incrustados en este HTML por build_dashboard.py. ` + (sim.nota ? "Nota del simulador: " + sim.nota : "");
 }
 function renderFiltered() { renderTrafico(); renderMezcla(); renderCalidad(); renderPatron(); }

@@ -3,88 +3,88 @@ $ python analisis_semestre.py --root datalake_sim
 == pico_minuto: Minutos con más POST /api/inscripciones en el gateway (hora Colombia)
 minuto_cot        post_por_min  r201  r409  r5xx
 ----------------  ------------  ----  ----  ----
-2026-02-09 08:03  1430          654   236   501 
-2026-02-09 08:04  1417          578   295   511 
-2026-02-09 08:02  1354          783   145   392 
-2026-02-09 08:05  1218          472   296   414 
-2026-02-09 08:01  1208          872   62    233 
+2026-02-09 08:03  1461          678   212   545 
+2026-02-09 08:02  1379          658   150   530 
+2026-02-09 08:01  1338          1028  99    168 
+2026-02-09 08:04  1335          538   252   508 
+2026-02-09 08:05  1158          486   263   377 
 
 == promedio_minuto: POST /api/inscripciones por minuto: pico frente al promedio
 pico_post_min  promedio_semestre  promedio_ventana_9_13_feb  promedio_minutos_con_post  veces_sobre_ventana
 -------------  -----------------  -------------------------  -------------------------  -------------------
-1430           0.148              3.53                       4.83                       405.5              
+1461           0.133              3.55                       5.29                       412.0              
 
 == pico_hora: Horas con más tráfico en el gateway (hora Colombia)
 hora_cot          peticiones  por_minuto
 ----------------  ----------  ----------
-2026-02-09 08:00  24055       400.9     
-2026-02-09 09:00  3978        66.3      
-2026-02-09 10:00  1523        25.4      
+2026-02-09 08:00  23565       392.8     
+2026-02-09 09:00  4063        67.7      
+2026-02-09 10:00  1734        28.9      
 2026-05-08 20:00  1428        23.8      
-2026-05-06 20:00  1400        23.3      
+2026-05-07 10:00  1396        23.3      
 
 == apertura_y_repunte: Concentración de la apertura y repunte del último día (201 en el gateway)
 inscritas_ventana  primeras_3h  pct_primeras_3h  dia12_14a18  dia13_14a18
 -----------------  -----------  ---------------  -----------  -----------
-11659              10049        86.2             41           624        
+11676              10093        86.4             42           571        
 
 == por_epoca: Por época: tráfico e inscripciones en el gateway
 epoca         dias  peticiones_por_dia  insc_201  insc_409_cupo  insc_5xx  cancelaciones  notas  historial
 ------------  ----  ------------------  --------  -------------  --------  -------------  -----  ---------
-preinicio     8     2235.0              0         0              0         0              0      0        
-inscripcion   7     11255.0             11692     10568          2564      32             0      0        
-adicion       12    7014.0              8085      4642           23        9793           0      0        
-clases        101   4367.0              0         0              0         1416           2241   0        
-parciales     15    13557.0             0         0              0         0              5254   0        
-semana_santa  7     488.0               0         0              0         9              3      0        
-cierre        31    2480.0              0         0              0         0              2462   1634     
+preinicio     8     2277.0              0         0              0         0              0      0        
+inscripcion   7     11253.0             11709     10765          2494      47             0      0        
+adicion       12    6691.0              5169      3633           9         5840           0      0        
+clases        101   4367.0              0         0              0         1688           2644   0        
+parciales     15    13527.0             0         0              0         0              5339   0        
+semana_santa  7     486.0               0         0              0         7              4      0        
+cierre        31    2517.0              0         0              0         0              2455   1701     
 
 == semana_vs_finde: Clases: peticiones por día entre semana frente a fin de semana
 lunes_a_viernes  sabado_domingo  proporcion
 ---------------  --------------  ----------
-5643.0           1853.0          0.33      
+5630.0           1880.0          0.33      
 
 == perfil_horario: Peticiones por hora de Colombia (gateway, todo el semestre)
 hora_cot  peticiones  pct
 --------  ----------  ---
-0         1088        0.1
-1         739         0.1
-2         528         0.1
-3         453         0.1
-4         488         0.1
-5         1213        0.1
-6         6846        0.8
-7         24478       2.7
-8         70665       7.8
-9         74851       8.3
-10        77621       8.6
-11        62030       6.8
-12        38649       4.3
-13        32722       3.6
-14        47676       5.3
-15        57301       6.3
-16        52979       5.9
-17        44111       4.9
-18        47875       5.3
-19        70976       7.8
-20        81643       9.0
-21        66873       7.4
-22        34149       3.8
-23        9643        1.1
+0         1364        0.2
+1         809         0.1
+2         539         0.1
+3         457         0.1
+4         487         0.1
+5         1258        0.1
+6         7201        0.8
+7         23244       2.6
+8         69487       7.7
+9         74302       8.2
+10        77617       8.6
+11        62882       7.0
+12        38125       4.2
+13        32897       3.6
+14        47627       5.3
+15        57714       6.4
+16        53668       5.9
+17        43662       4.8
+18        47790       5.3
+19        71084       7.9
+20        81182       9.0
+21        66036       7.3
+22        33380       3.7
+23        9916        1.1
 
 == calidad_pico: Latencia y errores de POST /api/inscripciones: pico de apertura frente a lo normal
 momento                peticiones  p50_ms  p95_ms  pct_409  pct_5xx
 ---------------------  ----------  ------  ------  -------  -------
-1 pico (9 feb 8-11 h)  20196       76.0    2881.0  34.8     12.64  
-2 resto del semestre   18362       46.0    115.0   44.5     0.19   
+1 pico (9 feb 8-11 h)  20200       72.0    2886.0  35.0     12.31  
+2 resto del semestre   14470       46.0    115.0   50.6     0.12   
 
 == calidad_servicio_pico: Latencia p95 por servicio: minutos del pico frente a lo normal
 service        p95_pico_ms  p95_clases_ms
 -------------  -----------  -------------
-auth           134.9        99.0         
-estudiantes    33.0         23.0         
-gateway        2842.0       157.0        
-inscripciones  2886.0       19.0         
+auth           144.0        99.0         
+estudiantes    33.0         18.0         
+gateway        2847.0       161.0        
+inscripciones  2889.0       19.0         
 materias       43.0         20.0         
 
 == replicas: Instancias distintas por servicio: día de apertura frente a un día de clases
@@ -92,49 +92,45 @@ service        apertura_9_feb  clases_15_abr
 -------------  --------------  -------------
 auth           1               1            
 estudiantes    1               1            
-gateway        4               2            
-inscripciones  3               1            
+gateway        2               2            
+inscripciones  1               1            
 materias       2               2            
 
 == mezcla_por_epoca: Mezcla de peticiones del gateway por época (% de cada época)
 epoca         rk  ruta                                      n      pct 
 ------------  --  ----------------------------------------  -----  ----
-preinicio     1   POST /api/auth/login                      4177   23.4
-preinicio     2   GET /api/materias/cursos                  3669   20.5
-preinicio     3   GET /api/materias/cursos/:id              3504   19.6
-preinicio     4   GET /api/materias                         2622   14.7
-inscripcion   1   POST /api/inscripciones                   25533  32.4
-inscripcion   2   GET /api/inscripciones                    19626  24.9
-inscripcion   3   POST /api/auth/login                      12697  16.1
-inscripcion   4   GET /api/materias/cursos                  9958   12.6
-adicion       1   GET /api/inscripciones                    20621  24.5
-adicion       2   POST /api/auth/login                      15640  18.6
-adicion       3   POST /api/inscripciones                   13025  15.5
-adicion       4   GET /api/materias/cursos                  9965   11.8
-clases        1   POST /api/auth/login                      92580  21.0
-clases        2   GET /api/materias/:id/contenido-tematico  77053  17.5
-clases        3   GET /api/inscripciones                    67486  15.3
-clases        4   GET /api/materias/cursos/:id              61571  14.0
-parciales     1   GET /api/materias/:id/contenido-tematico  41854  20.6
-parciales     2   GET /api/inscripciones/:id                40652  20.0
-parciales     3   POST /api/auth/login                      35483  17.4
-parciales     4   GET /api/inscripciones                    34946  17.2
-semana_santa  1   POST /api/auth/login                      1008   29.5
-semana_santa  2   GET /api/materias/:id/contenido-tematico  551    16.1
-semana_santa  3   GET /api/materias/cursos/:id              466    13.6
-semana_santa  4   GET /api/inscripciones                    441    12.9
-cierre        1   GET /api/inscripciones/:id                22029  28.6
-cierre        2   GET /api/inscripciones                    18189  23.7
-cierre        3   POST /api/auth/login                      17829  23.2
-cierre        4   GET /api/estudiantes/:id/detalle          11655  15.2
+preinicio     1   POST /api/auth/login                      4210   23.1
+preinicio     2   GET /api/materias/cursos                  3520   19.3
+preinicio     3   GET /api/materias/cursos/:id              3219   17.7
+preinicio     4   GET /api/materias                         2375   13.0
+inscripcion   1   POST /api/inscripciones                   25651  32.6
+inscripcion   2   GET /api/inscripciones                    21911  27.8
+inscripcion   3   POST /api/auth/login                      12724  16.2
+inscripcion   4   GET /api/materias/cursos                  8884   11.3
+adicion       1   GET /api/inscripciones                    24858  31.0
+adicion       2   POST /api/auth/login                      15548  19.4
+adicion       3   GET /api/materias/cursos                  9781   12.2
+adicion       4   POST /api/inscripciones                   9019   11.2
+clases        1   POST /api/auth/login                      92411  20.9
+clases        2   GET /api/inscripciones                    75837  17.2
+clases        3   GET /api/materias/:id/contenido-tematico  67879  15.4
+clases        4   GET /api/materias/cursos/:id              54365  12.3
+parciales     1   GET /api/inscripciones/:id                43023  21.2
+parciales     2   GET /api/materias/:id/contenido-tematico  36788  18.1
+parciales     3   GET /api/inscripciones                    36783  18.1
+parciales     4   POST /api/auth/login                      35451  17.5
+semana_santa  1   POST /api/auth/login                      1003   29.5
+semana_santa  2   GET /api/inscripciones                    524    15.4
+semana_santa  3   GET /api/materias/:id/contenido-tematico  504    14.8
+semana_santa  4   GET /api/estudiantes/:id/detalle          392    11.5
+cierre        1   GET /api/inscripciones/:id                22232  28.5
+cierre        2   GET /api/inscripciones                    18891  24.2
+cierre        3   POST /api/auth/login                      18118  23.2
+cierre        4   GET /api/estudiantes/:id/detalle          11820  15.2
 
 == roles: Roles en el lago (Autenticación solo tiene ADMIN y ESTUDIANTE)
 role           lineas   usuarios
 -------------  -------  --------
-ESTUDIANTE     2434002  3000    
-(sin usuario)  194447   0       
-ADMIN          133077   130     
-
-real	0m7.563s
-user	0m0.000s
-sys	0m0.046s
+ESTUDIANTE     2484872  3000    
+(sin usuario)  195187   0       
+ADMIN          125907   130     

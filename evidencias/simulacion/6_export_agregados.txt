@@ -1,0 +1,22 @@
+$ python export_agregados.py --root datalake_sim --out agregados
+Agregados escritos en C:\Users\ASUS\OneDrive\Documentos\Sistemas Distribuidos\Laboratorio_4\Datalake-Proyecto\agregados
+  trafico_diario.csv               905 filas
+  trafico_horario.csv            18612 filas
+  matriz_semana_hora.csv           168 filas
+  picos_serie_minuto.csv           632 filas
+  picos_resumen.csv                  1 filas
+  picos_top_minutos.csv             10 filas
+  mezcla_diaria.csv               4979 filas
+  mezcla_top15.csv                  15 filas
+  mezcla_por_epoca.csv              91 filas
+  calidad_resumen.csv               10 filas
+  calidad_horas_pico.csv            38 filas
+  calidad_diaria.csv               905 filas
+  embudo.csv                         6 filas
+  capacidad_hora.csv              3755 filas
+  cache_diario.csv                 181 filas
+  cupos_por_epoca.csv                7 filas
+  epoca_inscripciones.csv            7 filas
+  base_datos.csv                     3 filas
+  lago_particiones.csv             910 filas
+  metadata.json  (2805966 filas del lago, 2026-02-01T06:35:51.235000 a 2026-07-31T23:28:42.586000 hora de Colombia)

@@ -1,14 +1,14 @@
 $ python collector.py --root datalake_sim --min-age-seconds 0
 AVISO: DLK_HASH_SALT no está definida; se usa un valor fijo de desarrollo. En producción defínela (y no la cambies, o los user_hash dejan de coincidir).
 Resumen del colector
-  Archivos RAW leídos                              25783
+  Archivos RAW leídos                              26017
   Archivos omitidos (modificados hace < min-age)   0
-  Líneas válidas                                   2761526
+  Líneas válidas                                   2805966
   Líneas inválidas (a cuarentena)                  0
-  OPTIONS (preflight) descartadas                  83261
-  Líneas que no son DLK (ignoradas)                28308
-  Archivos Parquet escritos                        25779
-  Filas escritas                                   2761526
+  OPTIONS (preflight) descartadas                  81063
+  Líneas que no son DLK (ignoradas)                28703
+  Archivos Parquet escritos                        26006
+  Filas escritas                                   2805966
   Archivos de cuarentena escritos                  0
   Archivos de cuarentena purgados (> N días)       0
   RAW procesado: eliminado

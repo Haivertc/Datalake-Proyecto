@@ -195,9 +195,11 @@ def test_peak_effects_latency_errors_replicas_and_cache(semestre):
     s5xx = [l for l in lines if is_post_insc(l) and l["status"] in (502, 503)]
     assert s5xx and sum(1 for l in s5xx if l["_md"] == "02-09") >= 0.7 * len(s5xx)
     assert {l["error_type"] for l in s5xx} <= {"ServicioNoDisponible", "ModuloNoDisponible"}
+    # Arquitectura actual sin autoescalado: las mismas réplicas en la apertura que en clases
     inst = lambda svc, md: {l["instance"] for l in lines if l["service"] == svc and l["_md"] == md}
-    assert len(inst("gateway", "02-09")) >= 3 and len(inst("gateway", "04-15")) == 2
-    assert len(inst("inscripciones", "02-09")) >= 2
+    for svc in ("gateway", "inscripciones"):
+        n = gs.PARAMS["replicas"][svc]
+        assert len(inst(svc, "02-09")) == n and len(inst(svc, "04-15")) == n
     # Caché del gateway: un GET de catálogo que no baja a Materias (HIT) es más rápido
     traces_materias = {l["trace_id"] for l in lines if l["service"] == "materias"}
     cat = [l for l in clases if l["method"] == "GET" and l["path"] == "/api/materias/cursos"]
@@ -210,3 +212,28 @@ def test_raw_dir_must_be_empty(tmp_path, capsys):
     run(tmp_path, 1)
     assert gs.main(["--root", str(tmp_path), "--start", "2026-02-01", "--days", "1", "--seed", "1",
                     "--scale", str(SCALE)]) == 2
+
+
+def test_capacity_is_replicas_times_capacity_per_replica():
+    cap = gs.capacidad_efectiva(gs.PARAMS, 1.0)
+    for svc in gs.SERVICES:
+        assert cap[svc] == gs.PARAMS["replicas"][svc] * gs.PARAMS["capacidad_por_replica_por_min"][svc]
+    assert gs.PARAMS["replicas"]["inscripciones"] == 1 and gs.PARAMS["replicas"]["gateway"] == 2
+    sim = gs.Semester("no-se-usa", date(2026, 2, 1), 1, 3000, 1, 0.5)
+    assert sim.cap["inscripciones"] == 0.5 * cap["inscripciones"]
+    assert sim.world.instances["inscripciones"] == gs.instance_names("inscripciones", 1)
+
+
+def test_some_students_enroll_without_browsing_the_catalog_first(semestre):
+    """El 8-15 % de las sesiones no pasa por el catálogo: algunos se inscriben sin consultarlo antes."""
+    assert 0.08 <= gs.PARAMS["sesiones_sin_catalogo"] <= 0.15
+    _sim, lines = semestre
+    first_ok, browsed = {}, defaultdict(list)
+    for l in sorted((l for l in lines if l["service"] == "gateway" and l["role"] == "ESTUDIANTE"), key=lambda l: l["ts"]):
+        if is_post_insc(l) and l["status"] == 201:
+            first_ok.setdefault(l["user_id"], l["ts"])
+        elif l["method"] == "GET" and l["status"] < 400 and (
+                l["path"].startswith("/api/materias") or l["path"].startswith("/api/cursos")):
+            browsed[l["user_id"]].append(l["ts"])
+    directos = [u for u, t in first_ok.items() if not any(b < t for b in browsed[u])]
+    assert first_ok and 0 < len(directos) < 0.3 * len(first_ok)

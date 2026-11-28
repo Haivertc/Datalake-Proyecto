@@ -11,9 +11,10 @@ Lo nuevo:
                     (en hora de Colombia, UTC-5), perfil horario y semanal, sesiones
                     por semana y mezcla de peticiones por época y rol, capacidad.
   * Carga ......... por minuto y servicio: la latencia sube con la carga del minuto
-                    anterior (latencia = base * (1 + k * carga/capacidad) * ruido), por
-                    encima del umbral aparecen 503 en inscripciones y 502 en el
-                    gateway, y en el pico se agregan réplicas (más instancias).
+                    anterior (latencia = base * (1 + k * carga/capacidad) * ruido) y, por
+                    encima del umbral, aparecen 503 en inscripciones y 502 en el
+                    gateway. Representa la arquitectura ACTUAL, sin autoescalado:
+                    réplicas fijas y capacidad = réplicas × capacidad por réplica.
   * Cupos ......... el 201 o el 409 CupoAgotado salen del estado de cada curso
                     (inscribir descuenta, cancelar libera).
   * Día por día ... se planifican, simulan y escriben las sesiones de un día y se
@@ -78,15 +79,16 @@ PARAMS = {
     "apertura": {"fecha": "02-09", "hora": 8, "participacion": 0.85, "rapidos": 0.5,
                  "tau_rapidos_min": 4, "tau_resto_min": 45, "max_horas": 3},
     "repunte": {"fecha": "02-13", "desde_hora": 14, "hasta_hora": 18, "participacion": 0.6},
-    # Capacidad por servicio en líneas por minuto (a escala 1.0)
-    "capacidad_por_min": {"gateway": 3000, "auth": 900, "estudiantes": 1500,
-                          "materias": 2000, "inscripciones": 700},
+    # Arquitectura ACTUAL, sin autoescalado: réplicas fijas todo el semestre.
+    # Capacidad efectiva de un servicio = réplicas × capacidad por réplica (× escala).
+    "replicas": {"gateway": 2, "auth": 1, "estudiantes": 1, "materias": 2, "inscripciones": 1},
+    "capacidad_por_replica_por_min": {"gateway": 1500, "auth": 900, "estudiantes": 1500,
+                                      "materias": 1000, "inscripciones": 700},
     "carga": {"k_latencia": 1.5, "ruido_sigma": 0.08,
               "p503_base": 0.002, "umbral_503": 1.0, "pendiente_503": 0.3, "max_503": 0.4,
-              "umbral_502": 1.3, "pendiente_502": 0.08, "max_502": 0.1,
-              "umbral_replicas": 0.4},
-    "replicas_pico": {"gateway": ["ip-10-0-1-11", "ip-10-0-2-12", "ip-10-0-3-13", "ip-10-0-4-14"],
-                      "inscripciones": ["ip-10-0-1-51", "ip-10-0-2-52", "ip-10-0-3-53"]},
+              "umbral_502": 1.3, "pendiente_502": 0.08, "max_502": 0.1},
+    # Sesiones que no pasan por el catálogo (entran directo a sus inscripciones, notas...)
+    "sesiones_sin_catalogo": 0.12,
     "epocas": {
         "preinicio": {
             "sesiones_semana": {"ESTUDIANTE": 1.2, "DOCENTE": 1, "ADMIN": 8},
@@ -114,7 +116,7 @@ PARAMS = {
             "acciones": (2, 6),
             "mezcla": {
                 "ESTUDIANTE": {"mis_inscripciones": 3, "listar_cursos": 2, "ver_curso": 2,
-                               "detalle_estudiante": 1, "cancelar": 1, "cambio": 1.2, "inscribir": 2,
+                               "detalle_estudiante": 1, "cancelar": 0.5, "cambio": 0.6, "inscribir": 2,
                                "token_expirado": 0.1},
                 "DOCENTE": MEZCLA_DOCENTE_BASE,
                 "ADMIN": {"inscribir_por_estudiante": 2, "cancelar": 1.5, "buscar_estudiantes": 2,
@@ -159,6 +161,22 @@ PARAMS = {
 }
 
 SERVICES = ("gateway", "auth", "estudiantes", "materias", "inscripciones")
+# Acciones que consultan el catálogo (GET de /api/materias* o /api/cursos* en el gateway)
+CATALOGO = {"listar_materias", "listar_cursos", "ver_curso", "detalle_curso", "descargar_pdf",
+            "detalle_curso_propio"}
+OCTETO = {"gateway": 1, "auth": 2, "estudiantes": 3, "materias": 4, "inscripciones": 5}
+
+
+def instance_names(service: str, n: int) -> list[str]:
+    """Nombres de las réplicas (HOSTNAME en EC2). Reusa los de generate_requests si alcanzan."""
+    base = gr.INSTANCES.get(service, [])
+    if len(base) >= n:
+        return base[:n]
+    return [f"ip-10-0-{k}-{OCTETO.get(service, 9)}{k}" for k in range(1, n + 1)]
+
+
+def capacidad_efectiva(params=PARAMS, scale: float = 1.0) -> dict:
+    return {s: params["replicas"][s] * params["capacidad_por_replica_por_min"][s] * scale for s in SERVICES}
 
 
 def epoch_of(d: date, params=PARAMS) -> str:
@@ -265,18 +283,12 @@ class Semester:
         self.start, self.days, self.scale, self.params = start, days, scale, params
         self.rng = random.Random(seed)
         self.world, self.st, self.diag = build_population(self.rng, students, scale, params)
-        self.cap = {s: v * scale for s, v in params["capacidad_por_min"].items()}
+        self.cap = capacidad_efectiva(params, scale)
         self.counts: dict[int, dict] = {}
         self.p502 = 0.0
         self.posts_per_min: dict[int, int] = defaultdict(int)   # POST /api/inscripciones en el gateway
-        base = dict(gr.INSTANCES)
-        pico = params["replicas_pico"]
-        self._inst = {
-            (False, False): base,
-            (True, False): {**base, "gateway": pico["gateway"]},
-            (False, True): {**base, "inscripciones": pico["inscripciones"]},
-            (True, True): {**base, **pico},
-        }
+        # Réplicas fijas: el campo instance reparte la carga entre ellas, la capacidad ya las cuenta
+        self.world.instances = {s: instance_names(s, params["replicas"][s]) for s in SERVICES}
         self.actions = {
             **gr.ACTIONS,
             "inscribir": self.act_inscribir_carga,
@@ -449,9 +461,11 @@ class Semester:
     def session(self, user: User, epoca: str, kind: str = "normal"):
         rng = self.world.rng
         yield from gr._login(rng)
+        sin_catalogo = rng.random() < self.params["sesiones_sin_catalogo"]
         if kind in ("apertura", "repunte"):
             s = user.student
-            yield (gr._think(rng) / 4, "listar_cursos", {})
+            if not sin_catalogo:   # algunos van directo a inscribirse
+                yield (gr._think(rng) / 4, "listar_cursos", {})
             for _ in range(self.st.target.get(s.id, 0) + 3):
                 if not self._needs(s):
                     break
@@ -460,6 +474,8 @@ class Semester:
             return
         E = self.params["epocas"][epoca]
         mix = list(E["mezcla"][self.st.kind[user.user_id]].items())
+        if sin_catalogo:   # entra directo a sus inscripciones, notas, etc.
+            mix = [(a, w) for a, w in mix if a not in CATALOGO] or [("mis_inscripciones", 1)]
         for _ in range(rng.randint(*E["acciones"])):
             yield from self.do(user, gr._weighted(rng, mix))
 
@@ -507,8 +523,6 @@ class Semester:
                                     if r_ins > C["umbral_503"] else C["p503_base"])
         self.p502 = (min(C["max_502"], C["pendiente_502"] * (r_gw - C["umbral_502"]))
                      if r_gw > C["umbral_502"] else 0.0)
-        u = C["umbral_replicas"]
-        self.world.instances = self._inst[(r_gw > u, r_ins > u)]
 
     def _count(self, now: float, lines):
         m = int(now // 60)

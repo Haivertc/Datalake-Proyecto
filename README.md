@@ -242,7 +242,7 @@ Usa DuckDB sobre `lake/` con `hive_partitioning=true` y `SET TimeZone='UTC'`.
 |---|---|
 | q1 | Rutas más usadas en el **gateway**: method, route, peticiones, p50 y p95 de latencia |
 | q2 | Códigos de estado y error_type por servicio y ruta |
-| q3 | Embudo por `user_hash`: login 200 → GET de `/api/materias*` o `/api/cursos*` en el gateway → `POST /api/inscripciones` 201 en el gateway (los pasos 2 y 3 cuentan desde el primer login) |
+| q3 | Embudo ordenado por `user_hash`: login 200 → GET de `/api/materias*` o `/api/cursos*` en el gateway **antes de su primera inscripción** (o en cualquier momento, si nunca se inscribió) → `POST /api/inscripciones` 201 en el gateway. Todo cuenta desde el primer login |
 | q4 | Latencia p50/p95, % 4xx y % 5xx por servicio |
 | q5 | Peticiones por hora del día (UTC): en el gateway y líneas de todos los servicios |
 | q6 | Ranking de error_type (total, en el gateway y servicios donde aparece) |
@@ -286,6 +286,8 @@ python generate_semestre.py --root datalake_sim --start 2026-02-01 --days 181 --
 python collector.py --root datalake_sim --min-age-seconds 0
 python compact.py --root datalake_sim --today 2026-08-02
 python analisis_semestre.py --root datalake_sim
+python export_agregados.py --root datalake_sim --out agregados
+python build_dashboard.py
 python upload.py --root datalake_sim --cloud aws --bucket logs-datalake --prefix simulado --prune
 ```
 
@@ -295,8 +297,13 @@ a las 08:00 y repunte el viernes 13, adición y cancelación, clases, tres seman
 de parciales, Semana Santa y cierre.
 
 Usa la población, las trazas y `RawWriter` de `generate_requests.py`. Lleva el
-estado de los cupos, de modo que el 201 o el 409 salen de ese estado. Además, la
-latencia, los 503/502 y las réplicas dependen de la carga del minuto.
+estado de los cupos, de modo que el 201 o el 409 salen de ese estado.
+
+Representa la arquitectura actual, sin autoescalado: réplicas fijas
+(`PARAMS["replicas"]`) y capacidad efectiva = réplicas × capacidad por réplica.
+La latencia, los 503 y los 502 dependen de la carga del minuto frente a esa
+capacidad. Escalar es una recomendación del análisis, no algo que el modelo
+haga solo.
 
 Escribe RAW día por día (nunca Parquet): los datos entran al lago por
 `collector.py`, como los reales. `--scale 0.05` reduce el volumen sin cambiar la

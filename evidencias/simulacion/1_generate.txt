@@ -1,22 +1,23 @@
 $ python generate_semestre.py --root datalake_sim --start 2026-02-01 --days 181 --students 3000 --seed 42
 Población: 3000 estudiantes, 120 docentes (rol ADMIN), 10 administradores, 150 cursos
 Cupos: 13221 en total para una demanda de 12007 inscripciones; los 20 cursos más pedidos tienen 1326 cupos para una demanda esperada de ~5374
-  2026-02-01 preinicio        1959 líneas  (acumulado      1959,    0.5 s)
-  2026-02-09 inscripcion    136004 líneas  (acumulado    175108,   14.4 s)
-  2026-02-16 adicion         25195 líneas  (acumulado    314826,   25.5 s)
-  2026-03-03 clases          16656 líneas  (acumulado    600352,   51.4 s)
-  2026-03-18 clases          18191 líneas  (acumulado    810404,   70.1 s)
-  2026-04-02 semana_santa     1737 líneas  (acumulado   1102907,   91.1 s)
-  2026-04-17 clases          15182 líneas  (acumulado   1283962,  105.8 s)
-  2026-05-02 clases           5706 líneas  (acumulado   1484963,  121.3 s)
-  2026-05-17 clases           5181 líneas  (acumulado   1829747,  144.6 s)
-  2026-06-01 clases          17439 líneas  (acumulado   2040322,  160.9 s)
-  2026-06-16 parciales       46066 líneas  (acumulado   2304346,  180.1 s)
-  2026-07-01 cierre          17364 líneas  (acumulado   2601364,  200.7 s)
-  2026-07-16 cierre          10393 líneas  (acumulado   2770523,  214.7 s)
-  2026-07-31 cierre           2145 líneas  (acumulado   2844787,  223.1 s)
+  2026-02-01 preinicio        2045 líneas  (acumulado      2045,    0.2 s)
+  2026-02-09 inscripcion    137193 líneas  (acumulado    177737,    6.9 s)
+  2026-02-16 adicion         23248 líneas  (acumulado    313865,   12.2 s)
+  2026-03-03 clases          17524 líneas  (acumulado    581114,   28.7 s)
+  2026-03-18 clases          17023 líneas  (acumulado    797463,   45.8 s)
+  2026-04-02 semana_santa     1746 líneas  (acumulado   1093429,   65.7 s)
+  2026-04-17 clases          15873 líneas  (acumulado   1282635,   80.6 s)
+  2026-05-02 clases           6128 líneas  (acumulado   1487239,   90.9 s)
+  2026-05-05 parciales       50332 líneas  (acumulado   1589399,   98.3 s)
+  2026-05-17 clases           5231 líneas  (acumulado   1840561,  124.0 s)
+  2026-06-01 clases          18408 líneas  (acumulado   2060503,  148.0 s)
+  2026-06-16 parciales       46499 líneas  (acumulado   2339154,  175.6 s)
+  2026-07-01 cierre          18495 líneas  (acumulado   2640987,  206.9 s)
+  2026-07-16 cierre          10866 líneas  (acumulado   2812709,  226.9 s)
+  2026-07-31 cierre           2683 líneas  (acumulado   2887029,  238.8 s)
 RAW generado en datalake_sim\raw
-  líneas: 2844787  archivos: 25783  tamaño: 857.9 MB  tiempo: 223.1 s
-  por servicio: auth=179414, estudiantes=172596, gateway=988858, inscripciones=440622, materias=1063297
-  por época: preinicio=39104, inscripcion=250527, adicion=265926, clases=1328330, parciales=690039, semana_santa=10074, cierre=260787
-  pico: 1430 POST /api/inscripciones por minuto el 2026-02-09 08:03 (hora Colombia)
+  líneas: 2887029  archivos: 26017  tamaño: 870.9 MB  tiempo: 238.8 s
+  por servicio: auth=179465, estudiantes=173934, gateway=983791, inscripciones=466953, materias=1082886
+  por época: preinicio=40544, inscripcion=250073, adicion=244633, clases=1374315, parciales=702365, semana_santa=10562, cierre=264537
+  pico: 1461 POST /api/inscripciones por minuto el 2026-02-09 08:03 (hora Colombia)

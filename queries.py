@@ -3,7 +3,7 @@
 
   q1 rutas más usadas en el gateway (peticiones, p50 y p95 de latencia)
   q2 códigos de estado y error_type por ruta (todos los servicios)
-  q3 embudo: login 200 -> consulta materias/cursos -> POST /api/inscripciones 201
+  q3 embudo: login 200 -> consulta materias/cursos (antes de inscribirse) -> POST /api/inscripciones 201
   q4 latencia p50/p95 y tasa de errores por servicio
   q5 peticiones por hora del día (UTC)
   q6 ranking de error_type
@@ -46,18 +46,21 @@ QUERIES: dict[str, tuple[str, str]] = {
             WHERE method = 'POST' AND route = '/api/auth/login' AND status = 200
               AND user_hash IS NOT NULL
             GROUP BY user_hash),
-        consulta AS (
-            SELECT DISTINCT d.user_hash FROM dlk d JOIN login l USING (user_hash)
-            WHERE d.service = 'gateway' AND d.method = 'GET' AND d.status < 400 AND d.ts >= l.t0
-              AND (d.route LIKE '/api/materias%' OR d.route LIKE '/api/cursos%')),
-        inscribe AS (
-            SELECT DISTINCT d.user_hash FROM dlk d
-            JOIN consulta c USING (user_hash) JOIN login l USING (user_hash)
+        primera AS (
+            SELECT d.user_hash, min(d.ts) AS t1 FROM dlk d JOIN login l USING (user_hash)
             WHERE d.service = 'gateway' AND d.method = 'POST' AND d.route = '/api/inscripciones'
-              AND d.status = 201 AND d.ts >= l.t0),
+              AND d.status = 201 AND d.ts >= l.t0 GROUP BY 1),
+        consulta AS (
+            -- embudo ordenado: consultó el catálogo antes de su primera inscripción
+            SELECT DISTINCT d.user_hash FROM dlk d JOIN login l USING (user_hash)
+            LEFT JOIN primera p USING (user_hash)
+            WHERE d.service = 'gateway' AND d.method = 'GET' AND d.status < 400 AND d.ts >= l.t0
+              AND (p.t1 IS NULL OR d.ts < p.t1)
+              AND (d.route LIKE '/api/materias%' OR d.route LIKE '/api/cursos%')),
+        inscribe AS (SELECT user_hash FROM primera JOIN consulta USING (user_hash)),
         pasos AS (
             SELECT 1 AS n, '1. login 200' AS paso, (SELECT count(*) FROM login) AS usuarios
-            UNION ALL SELECT 2, '2. consulta materias o cursos', (SELECT count(*) FROM consulta)
+            UNION ALL SELECT 2, '2. consulta materias o cursos antes de inscribirse', (SELECT count(*) FROM consulta)
             UNION ALL SELECT 3, '3. POST /api/inscripciones 201', (SELECT count(*) FROM inscribe))
         SELECT paso, usuarios,
                round(100.0 * usuarios / nullif(lag(usuarios) OVER (ORDER BY n), 0), 1) AS pct_paso_anterior,
