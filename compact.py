@@ -78,8 +78,12 @@ def main(argv=None) -> int:
     args = p.parse_args(argv)
     print("Compactación")
     stats = compact(args.root, args.today)
+    labels = {"particiones_revisadas": "Particiones revisadas",
+              "particiones_compactadas": "Particiones compactadas",
+              "archivos_unidos": "Archivos unidos",
+              "omitidas_dia_actual_o_futuro": "Omitidas (día de --today o posterior)"}
     for k, v in stats.items():
-        print(f"  {k.replace('_', ' ')}: {v}")
+        print(f"  {labels[k]}: {v}")
     return 0
 
 
