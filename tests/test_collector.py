@@ -52,6 +52,26 @@ def test_invalid_lines_go_to_quarantine_with_reason(tmp_path):
     assert not (tmp_path / "etc").exists()
 
 
+def test_quarantine_stores_the_scrubbed_line(tmp_path):
+    """Como scrub_line del starter: contraseñas, tokens, correos y JWT redactados, <= 2000 caracteres."""
+    jwt = "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiI0MiJ9.c2lnbmF0dXJh"
+    cortada = ('DLK {"ts":"2026-11-16T13:00:00.000Z","service":"auth","request_body":{"usuario":"ana",'
+               '"password":"Secreta123","correo":"ana.gomez@uptc.edu.co","authorization":"Bearer ' + jwt + '"')
+    sin_trace = dlk(request_body={"clave": "x1", "email": "luis@gmail.com", "token": jwt})
+    del sin_trace["trace_id"]
+    larga = 'DLK {"ts":"2026-11-16T13:00:00.000Z","basura":"' + "x" * 5000
+    write_raw(tmp_path, "auth-a1-20261116-13.jsonl", [cortada, json.dumps(sin_trace), larga])
+    stats = collector.Collector(tmp_path).run()
+    assert stats["lineas_invalidas"] == 3
+    entries = quarantine_entries(tmp_path)
+    texto = json.dumps(entries, ensure_ascii=False)
+    for secreto in ("Secreta123", "ana.gomez@uptc.edu.co", "luis@gmail.com", jwt, "x1", "eyJ"):
+        assert secreto not in texto
+    assert "<redactado>" in texto
+    assert all(len(q["line"]) <= 2000 for q in entries)
+    assert any(len(q["line"]) == 2000 for q in entries)        # la línea larga se recorta
+
+
 def test_noise_options_and_prefix_handling(tmp_path):
     write_raw(tmp_path, "auth-a1-20261116-13.jsonl", [
         "POST /api/auth/login 200 54.321 ms - 210",

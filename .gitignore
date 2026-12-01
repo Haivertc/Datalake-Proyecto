@@ -3,6 +3,8 @@ datalake/
 datalake_sim/
 datalake_sim_*/
 datalake_real/
+datalake_nube/
+bucket_simulado/
 raw/
 lake/
 quarantine/

@@ -44,6 +44,9 @@ SCHEMA = pa.schema(
         pa.field("error_type", pa.string()),
         pa.field("body_kind", pa.string(), nullable=False),
         pa.field("request_body", pa.string()),
+        # Ids de negocio para consultar sin parsear JSON (como el starter): del cuerpo, la ruta o la query
+        pa.field("estudiante_id", pa.string()),
+        pa.field("curso_id", pa.string()),
     ]
 )
 COLUMNS = SCHEMA.names
@@ -156,6 +159,57 @@ _ID_RE = re.compile(
 )
 
 
+# --- Ids de negocio (estudiante_id, curso_id) ---------------------------------
+_EST_PATH = re.compile(r"^/api/estudiantes/([^/?]+)")
+_CUR_PATH = re.compile(r"^/api/(?:materias/cursos|cursos)/([^/?]+)")
+_NO_ID = {"programas", "documentos"}
+
+
+def _id_text(v) -> str | None:
+    if isinstance(v, bool) or v is None:
+        return None
+    if isinstance(v, (int, str)):
+        t = str(v).strip()
+        return t if t and _ID_RE.match(t) else None
+    return None
+
+
+def extract_ids(path: str, query: str | None, body) -> tuple[str | None, str | None]:
+    """(estudiante_id, curso_id) como texto: primero el cuerpo, luego la ruta y por último
+    la query. Solo se aceptan valores con forma de id (24 hex, numérico o UUID)."""
+    from urllib.parse import parse_qs
+    body = body if isinstance(body, dict) else {}
+    est, cur = _id_text(body.get("estudianteId")), _id_text(body.get("cursoId"))
+    m = _EST_PATH.match(path.split("?", 1)[0])
+    if est is None and m and m.group(1).lower() not in _NO_ID:
+        est = _id_text(m.group(1))
+    m = _CUR_PATH.match(path.split("?", 1)[0])
+    if cur is None and m:
+        cur = _id_text(m.group(1))
+    if query and (est is None or cur is None):
+        qs = parse_qs(query)
+        est = est or _id_text((qs.get("estudianteId") or [None])[0])
+        cur = cur or _id_text((qs.get("cursoId") or [None])[0])
+    return est, cur
+
+
+# --- Cuarentena: la línea se guarda limpia (como scrub_line del starter) --------
+SENSITIVE_LINE_RE = re.compile(
+    r'("(?:password|contrasena|clave|token|authorization|access_token|refresh_token|accesstoken|refreshtoken'
+    r'|documento|cedula|numero|correo|email|telefono)"\s*:\s*)"[^"]*"?', re.I)
+JWT_RE = re.compile(r"eyJ[\w-]+\.[\w-]+(\.[\w-]*)?")
+QUARANTINE_MAX = 2000
+
+
+def scrub_line(line: str) -> str:
+    """Redacta contraseñas, tokens, correos y JWT de una línea cruda (posiblemente JSON roto)
+    antes de guardarla en cuarentena, y la recorta a 2000 caracteres."""
+    line = SENSITIVE_LINE_RE.sub(r'\1"<redactado>"', line)
+    line = JWT_RE.sub("<token>", line)
+    line = EMAIL_RE.sub("<correo>", line)
+    return line[:QUARANTINE_MAX]
+
+
 def normalize_route(path: str) -> str:
     """/api/inscripciones/65a1...f/notas -> /api/inscripciones/:id/notas.
     Además: sin query, sin barras repetidas ni final, en minúsculas."""
@@ -243,11 +297,12 @@ _warned = False
 
 def get_salt() -> str:
     global _warned
-    salt = os.environ.get("DLK_HASH_SALT")
+    # LOG_SALT es el nombre que usa el starter del profesor; si están las dos, manda DLK_HASH_SALT
+    salt = os.environ.get("DLK_HASH_SALT") or os.environ.get("LOG_SALT")
     if salt:
         return salt
     if not _warned:
-        print("AVISO: DLK_HASH_SALT no está definida; se usa un valor fijo de desarrollo. "
+        print("AVISO: DLK_HASH_SALT (o LOG_SALT) no está definida; se usa un valor fijo de desarrollo. "
               "En producción defínela (y no la cambies, o los user_hash dejan de coincidir).",
               file=sys.stderr)
         _warned = True
@@ -287,6 +342,15 @@ def iter_partitions(root):
         except ValueError:
             continue
         yield p, datetime(y, m, d).date(), p.name.split("=", 1)[1]
+
+
+def conform(table: pa.Table) -> pa.Table:
+    """Lleva una tabla al esquema actual: las columnas que falten (archivos escritos antes
+    de agregarlas, p. ej. estudiante_id/curso_id) se rellenan con nulos."""
+    for f in SCHEMA:
+        if f.name not in table.column_names:
+            table = table.append_column(f.name, pa.nulls(table.num_rows, f.type))
+    return table.select(COLUMNS).cast(SCHEMA)
 
 
 def parquet_files(partition: Path) -> list[Path]:

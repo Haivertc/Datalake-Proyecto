@@ -8,8 +8,9 @@
   q5 peticiones por hora del día (UTC)
   q6 ranking de error_type
   q7 último cupo: por cursoId y minuto, 201 frente a 409 CupoAgotado (gateway)
-  q8 idempotencia: Idempotency-Key repetidas y sus resultados
+  q8 idempotencia: claves con más de una inscripción creada (esperado: 0; las réplicas no cuentan)
   q9 verificación de privacidad (resultado esperado: 0)
+  q10 Idempotency-Key repetidas y la secuencia de sus resultados (detalle)
 """
 from __future__ import annotations
 
@@ -95,15 +96,29 @@ QUERIES: dict[str, tuple[str, str]] = {
         HAVING cupo_agotado_409 > 0
         ORDER BY minuto_utc, curso_id
         LIMIT 40"""),
-    "q8": ("Idempotency-Key repetidas (gateway)", """
-        SELECT idempotency_key, count(*) AS veces,
-               string_agg(CAST(status AS VARCHAR), ' -> ' ORDER BY ts) AS estados,
-               string_agg(coalesce(error_type, '-'), ' -> ' ORDER BY ts) AS error_types,
-               count(DISTINCT user_hash) AS usuarios,
-               strftime(min(ts), '%Y-%m-%d %H:%M:%S') AS primero_utc
-        FROM dlk WHERE service = 'gateway' AND idempotency_key IS NOT NULL
-        GROUP BY idempotency_key HAVING count(*) > 1
-        ORDER BY veces DESC, primero_utc"""),
+    "q8": ("Idempotencia: claves con más de una inscripción creada (esperado: 0)", """
+        -- Una creación real reserva cupo en Materias dentro de la MISMA traza; la réplica
+        -- idempotente devuelve 201 sin llamar a Materias (o trae error_type IdempotentReplay).
+        WITH ins AS (
+            SELECT trace_id, idempotency_key, error_type FROM dlk
+            WHERE service = 'inscripciones' AND method = 'POST' AND route = '/api/inscripciones'
+              AND status = 201 AND idempotency_key IS NOT NULL),
+        reserva AS (
+            SELECT DISTINCT trace_id FROM dlk
+            WHERE service = 'materias' AND method = 'POST' AND route LIKE '%/reservar-cupo' AND status = 200),
+        k AS (
+            SELECT idempotency_key, count(*) AS respuestas_201,
+                   count(*) FILTER (WHERE trace_id IN (SELECT trace_id FROM reserva)
+                                      AND coalesce(error_type, '') <> 'IdempotentReplay') AS creadas
+            FROM ins GROUP BY 1)
+        SELECT 'claves con más de una inscripción creada' AS verificacion,
+               count(*) FILTER (WHERE creadas > 1) AS filas FROM k
+        UNION ALL
+        SELECT 'claves con 201 repetido solo por réplicas idempotentes (informativo)',
+               count(*) FILTER (WHERE respuestas_201 > 1 AND creadas <= 1) FROM k
+        UNION ALL
+        SELECT 'respuestas 201 que son réplicas (sin reservar cupo; informativo)',
+               coalesce(sum(respuestas_201 - creadas), 0) FROM k"""),
     "q9": ("Verificación de privacidad (esperado: 0)", f"""
         SELECT 'request_body con {SENSITIVE_WORDS.replace('|', '/')} o @' AS verificacion,
                count(*) AS filas
@@ -118,6 +133,15 @@ QUERIES: dict[str, tuple[str, str]] = {
         UNION ALL
         SELECT 'columna user_id en el lago', count(*)
         FROM (DESCRIBE SELECT * FROM dlk) WHERE lower(column_name) = 'user_id'"""),
+    "q10": ("Idempotency-Key repetidas y sus resultados (gateway)", """
+        SELECT idempotency_key, count(*) AS veces,
+               string_agg(CAST(status AS VARCHAR), ' -> ' ORDER BY ts) AS estados,
+               string_agg(coalesce(error_type, '-'), ' -> ' ORDER BY ts) AS error_types,
+               count(DISTINCT user_hash) AS usuarios,
+               strftime(min(ts), '%Y-%m-%d %H:%M:%S') AS primero_utc
+        FROM dlk WHERE service = 'gateway' AND idempotency_key IS NOT NULL
+        GROUP BY idempotency_key HAVING count(*) > 1
+        ORDER BY veces DESC, primero_utc"""),
 }
 
 TRACE_SQL = """
@@ -214,6 +238,14 @@ def main(argv=None) -> int:
         headers, rows = run_query(con, name)
         print(f"\n== {name}: {QUERIES[name][0]}")
         L.print_table(headers, rows) if rows else print("  (sin filas)")
+        if name == "q8":
+            dup = rows[0][1]
+            if dup == 0:
+                print("q8 OK: ninguna Idempotency-Key creó más de una inscripción (resultado esperado: 0). "
+                      "Las réplicas se reconocen porque no reservan cupo en Materias en su traza.")
+            else:
+                print(f"q8 FALLA: {dup} claves crearon más de una inscripción (resultado esperado: 0).")
+                status = 1
         if name == "q9":
             total = sum(r[1] for r in rows)
             if total == 0:

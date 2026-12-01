@@ -52,6 +52,7 @@ def transform(rec: dict, policy: L.Policy, salt: str) -> dict:
     """Registro validado -> fila del esquema Parquet (sin service: va en la partición)."""
     route = L.normalize_route(rec["path"])
     kind, body = policy.clean_body(rec["method"], route, rec.get("request_body"))
+    est, cur = L.extract_ids(rec["path"], rec.get("query"), rec.get("request_body"))
     ts: datetime = rec["ts"]
     return {
         "ts": ts.replace(microsecond=(ts.microsecond // 1000) * 1000),
@@ -69,6 +70,8 @@ def transform(rec: dict, policy: L.Policy, salt: str) -> dict:
         "error_type": rec.get("error_type"),
         "body_kind": kind,
         "request_body": body,
+        "estudiante_id": est,
+        "curso_id": cur,
     }
 
 
@@ -163,7 +166,7 @@ class Collector:
     def _reject(self, rejected, src: Path, n: int, line: str, reason: str):
         self.stats["lineas_invalidas"] += 1
         rejected.append({"source_file": src.name, "line_no": n, "reason": reason,
-                         "line": line.rstrip("\r\n")[:65536]})
+                         "line": L.scrub_line(line.rstrip("\r\n"))})   # limpia y <= 2000 caracteres
 
     # -- un archivo RAW ------------------------------------------------------
     def _write_blocks(self, rid: str, key, rows: list[dict]):

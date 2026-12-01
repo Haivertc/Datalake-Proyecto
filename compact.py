@@ -31,7 +31,7 @@ def compact_name(files) -> str:
 
 
 def compact_partition(partition, files) -> str:
-    tables = [pq.read_table(f).select(L.COLUMNS).cast(L.SCHEMA) for f in files]
+    tables = [L.conform(pq.read_table(f)) for f in files]
     table = pa.concat_tables(tables)
     order = pc.sort_indices(table, sort_keys=[("ts", "ascending"), ("trace_id", "ascending")])
     table = table.take(order)
