@@ -1,0 +1,15 @@
+$ python docs/starter_datalake_proyecto/datalake_proyecto/queries.py --root datalake --only q8   # q8 del starter sobre NUESTRO lago
+
+== Q8 · CONSISTENCIA · ¿alguna clave de idempotencia con más de una inscripción creada? (debe dar 0)  (1020 ms)
+ claves_duplicadas
+                25
+
+$ python queries.py --root datalake --only q8   # nuestro q8
+
+== q8: Idempotencia: claves con más de una inscripción creada (esperado: 0)
+verificacion                                                          filas
+--------------------------------------------------------------------  -----
+claves con más de una inscripción creada                              0    
+claves con 201 repetido solo por réplicas idempotentes (informativo)  25   
+respuestas 201 que son réplicas (sin reservar cupo; informativo)      25   
+q8 OK: ninguna Idempotency-Key creó más de una inscripción (resultado esperado: 0). Las réplicas se reconocen porque no reservan cupo en Materias en su traza.

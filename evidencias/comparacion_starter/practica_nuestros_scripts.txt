@@ -1,0 +1,382 @@
+$ python generate_requests.py --root datalake --start 2026-11-16 --days 3 --seed 7
+RAW generado en datalake\raw
+  archivos: 459  líneas DLK: 23999 (con prefijo: 11940)  trazas: 9260
+  ruido: 490  inválidas: 2
+  por servicio: auth=1208, estudiantes=3435, gateway=9260, inscripciones=3087, materias=7009
+
+$ python collector.py --root datalake --chunk-rows 300 --keep-processed
+AVISO: DLK_HASH_SALT (o LOG_SALT) no está definida; se usa un valor fijo de desarrollo. En producción defínela (y no la cambies, o los user_hash dejan de coincidir).
+Resumen del colector
+  Archivos RAW leídos                              459
+  Archivos omitidos (modificados hace < min-age)   0
+  Líneas válidas                                   22962
+  Líneas inválidas (a cuarentena)                  2
+  OPTIONS (preflight) descartadas                  1037
+  Líneas que no son DLK (ignoradas)                490
+  Archivos Parquet escritos                        471
+  Filas escritas                                   22962
+  Archivos de cuarentena escritos                  2
+  Archivos de cuarentena purgados (> N días)       0
+  RAW procesado: movido a processed/
+
+$ python report.py --root datalake
+partición (día)  service         archivos  filas  tamaño    medio/archivo
+---------------  --------------  --------  -----  --------  -------------
+2026-11-16       auth            22        473    115.3 KB  5.2 KB       
+2026-11-16       estudiantes     24        1437   168.3 KB  7.0 KB       
+2026-11-16       gateway         48        3410   401.8 KB  8.4 KB       
+2026-11-16       inscripciones   24        1357   203.7 KB  8.5 KB       
+2026-11-16       materias        47        2862   293.6 KB  6.2 KB       
+2026-11-17       auth            22        364    113.2 KB  5.1 KB       
+2026-11-17       estudiantes     22        967    147.7 KB  6.7 KB       
+2026-11-17       gateway         44        2385   343.3 KB  7.8 KB       
+2026-11-17       inscripciones   22        850    168.3 KB  7.6 KB       
+2026-11-17       materias        43        1938   260.0 KB  6.0 KB       
+2026-11-18       auth            21        371    108.9 KB  5.2 KB       
+2026-11-18       estudiantes     22        1031   148.0 KB  6.7 KB       
+2026-11-18       gateway         44        2428   340.8 KB  7.7 KB       
+2026-11-18       inscripciones   22        880    167.3 KB  7.6 KB       
+2026-11-18       materias        44        2209   267.1 KB  6.1 KB       
+TOTAL            15 particiones  471       22962  3.2 MB    6.9 KB       
+
+$ python compact.py --root datalake --today 2026-11-19
+Compactación
+  2026-11-16 service=auth: 22 archivos -> part-compact-ee440d924409.parquet
+  2026-11-16 service=estudiantes: 24 archivos -> part-compact-a0ec92b074ae.parquet
+  2026-11-16 service=gateway: 48 archivos -> part-compact-eae8b7dd3e3f.parquet
+  2026-11-16 service=inscripciones: 24 archivos -> part-compact-f084ba545f70.parquet
+  2026-11-16 service=materias: 47 archivos -> part-compact-71e30d6a4151.parquet
+  2026-11-17 service=auth: 22 archivos -> part-compact-fd94debc88f9.parquet
+  2026-11-17 service=estudiantes: 22 archivos -> part-compact-2e300e8980ba.parquet
+  2026-11-17 service=gateway: 44 archivos -> part-compact-34f59def2717.parquet
+  2026-11-17 service=inscripciones: 22 archivos -> part-compact-bafc4dfcde1c.parquet
+  2026-11-17 service=materias: 43 archivos -> part-compact-2e894fe2703f.parquet
+  2026-11-18 service=auth: 21 archivos -> part-compact-5483b731d295.parquet
+  2026-11-18 service=estudiantes: 22 archivos -> part-compact-d830ab2262f3.parquet
+  2026-11-18 service=gateway: 44 archivos -> part-compact-316b3b0c4d76.parquet
+  2026-11-18 service=inscripciones: 22 archivos -> part-compact-cd693de6fb1f.parquet
+  2026-11-18 service=materias: 44 archivos -> part-compact-9e9e27929544.parquet
+  Particiones revisadas: 15
+  Particiones compactadas: 15
+  Archivos unidos: 471
+  Omitidas (día de --today o posterior): 0
+
+$ python report.py --root datalake
+partición (día)  service         archivos  filas  tamaño    medio/archivo
+---------------  --------------  --------  -----  --------  -------------
+2026-11-16       auth            1         473    14.6 KB   14.6 KB      
+2026-11-16       estudiantes     1         1437   36.8 KB   36.8 KB      
+2026-11-16       gateway         1         3410   104.1 KB  104.1 KB     
+2026-11-16       inscripciones   1         1357   62.1 KB   62.1 KB      
+2026-11-16       materias        1         2862   47.9 KB   47.9 KB      
+2026-11-17       auth            1         364    12.6 KB   12.6 KB      
+2026-11-17       estudiantes     1         967    27.9 KB   27.9 KB      
+2026-11-17       gateway         1         2385   73.4 KB   73.4 KB      
+2026-11-17       inscripciones   1         850    42.0 KB   42.0 KB      
+2026-11-17       materias        1         1938   35.2 KB   35.2 KB      
+2026-11-18       auth            1         371    12.7 KB   12.7 KB      
+2026-11-18       estudiantes     1         1031   27.6 KB   27.6 KB      
+2026-11-18       gateway         1         2428   72.9 KB   72.9 KB      
+2026-11-18       inscripciones   1         880    41.4 KB   41.4 KB      
+2026-11-18       materias        1         2209   37.5 KB   37.5 KB      
+TOTAL            15 particiones  15        22962  648.7 KB  43.2 KB      
+
+$ python queries.py --root datalake
+
+== q1: Rutas más usadas (gateway)
+method  route                                   peticiones  p50_ms  p95_ms
+------  --------------------------------------  ----------  ------  ------
+GET     /api/materias/cursos                    2043        3.0     23.0  
+POST    /api/inscripciones                      1555        46.0    149.6 
+POST    /api/auth/login                         1208        72.0    98.0  
+GET     /api/materias/cursos/:id                996         16.0    26.3  
+GET     /api/materias                           586         14.0    25.8  
+GET     /api/inscripciones                      493         17.0    40.2  
+GET     /api/cursos/:id/detalle                 486         61.0    134.5 
+GET     /api/estudiantes/:id/detalle            340         78.0    185.2 
+POST    /api/inscripciones/:id/notas            138         17.0    24.0  
+GET     /api/estudiantes                        99          15.0    19.1  
+DELETE  /api/inscripciones/:id                  84          30.5    48.7  
+POST    /api/estudiantes                        47          14.0    20.0  
+POST    /api/estudiantes/:id/fotografia         37          162.0   369.4 
+PUT     /api/materias/cursos/:id                25          17.0    35.6  
+POST    /api/materias/cursos/:id/reservar-cupo  22          3.0     5.0   
+PUT     /api/estudiantes/:id                    21          4.0     5.0   
+POST    /api/estudiantes/documentos             18          14.0    19.4  
+GET     /api/estudiantes/:id                    11          1004.0  1018.5
+PUT     /api/inscripciones/:id                  11          4.0     12.5  
+POST    /api/materias                           3           14.0    14.0  
+
+== q2: Códigos de estado y error_type por ruta
+service        method  route                                   status  error_type                 peticiones
+-------------  ------  --------------------------------------  ------  -------------------------  ----------
+auth           POST    /api/auth/login                         200     -                          1145      
+auth           POST    /api/auth/login                         401     CredencialesInvalidas      63        
+estudiantes    GET     /api/estudiantes                        200     -                          99        
+estudiantes    GET     /api/estudiantes/:id                    200     -                          3234      
+estudiantes    POST    /api/estudiantes                        201     -                          35        
+estudiantes    POST    /api/estudiantes                        422     ValidacionFallida          8         
+estudiantes    POST    /api/estudiantes                        409     RegistroDuplicado          4         
+estudiantes    POST    /api/estudiantes/:id/fotografia         200     -                          32        
+estudiantes    POST    /api/estudiantes/:id/fotografia         422     FotografiaFormatoInvalido  5         
+estudiantes    POST    /api/estudiantes/documentos             201     -                          18        
+gateway        DELETE  /api/inscripciones/:id                  200     -                          84        
+gateway        GET     /api/cursos/:id/detalle                 200     -                          486       
+gateway        GET     /api/estudiantes                        200     -                          99        
+gateway        GET     /api/estudiantes/:id                    502     ModuloNoDisponible         11        
+gateway        GET     /api/estudiantes/:id/detalle            200     -                          340       
+gateway        GET     /api/inscripciones                      200     -                          493       
+gateway        GET     /api/materias                           200     -                          586       
+gateway        GET     /api/materias/cursos                    200     -                          1994      
+gateway        GET     /api/materias/cursos                    401     TokenInvalido              49        
+gateway        GET     /api/materias/cursos/:id                200     -                          996       
+gateway        POST    /api/auth/login                         200     -                          1145      
+gateway        POST    /api/auth/login                         401     -                          63        
+gateway        POST    /api/estudiantes                        201     -                          35        
+gateway        POST    /api/estudiantes                        422     ValidacionFallida          8         
+gateway        POST    /api/estudiantes                        409     RegistroDuplicado          4         
+gateway        POST    /api/estudiantes/:id/fotografia         200     -                          32        
+gateway        POST    /api/estudiantes/:id/fotografia         422     FotografiaFormatoInvalido  5         
+gateway        POST    /api/estudiantes/documentos             201     -                          18        
+gateway        POST    /api/inscripciones                      201     -                          753       
+gateway        POST    /api/inscripciones                      409     CupoAgotado                566       
+gateway        POST    /api/inscripciones                      409     InscripcionDuplicada       98        
+gateway        POST    /api/inscripciones                      422     EstudianteInactivo         47        
+gateway        POST    /api/inscripciones                      503     ServicioNoDisponible       43        
+gateway        POST    /api/inscripciones                      422     ValidacionFallida          33        
+gateway        POST    /api/inscripciones                      422     CursoInactivo              12        
+gateway        POST    /api/inscripciones                      422     IdempotencyKeyReutilizada  3         
+gateway        POST    /api/inscripciones/:id/notas            201     -                          124       
+gateway        POST    /api/inscripciones/:id/notas            403     AccesoDenegado             9         
+gateway        POST    /api/inscripciones/:id/notas            422     ValidacionFallida          5         
+gateway        POST    /api/materias                           201     -                          3         
+gateway        POST    /api/materias/cursos/:id/reservar-cupo  403     AccesoDenegado             22        
+gateway        PUT     /api/estudiantes/:id                    403     AccesoDenegado             21        
+gateway        PUT     /api/inscripciones/:id                  403     AccesoDenegado             11        
+gateway        PUT     /api/materias/cursos/:id                200     -                          25        
+inscripciones  DELETE  /api/inscripciones/:id                  200     -                          84        
+inscripciones  GET     /api/inscripciones                      200     -                          1319      
+inscripciones  POST    /api/inscripciones                      201     -                          753       
+inscripciones  POST    /api/inscripciones                      409     CupoAgotado                566       
+inscripciones  POST    /api/inscripciones                      409     InscripcionDuplicada       98        
+inscripciones  POST    /api/inscripciones                      422     EstudianteInactivo         47        
+inscripciones  POST    /api/inscripciones                      503     ServicioNoDisponible       43        
+inscripciones  POST    /api/inscripciones                      422     ValidacionFallida          33        
+inscripciones  POST    /api/inscripciones                      422     CursoInactivo              12        
+inscripciones  POST    /api/inscripciones                      422     IdempotencyKeyReutilizada  3         
+inscripciones  POST    /api/inscripciones/:id/notas            201     -                          124       
+inscripciones  POST    /api/inscripciones/:id/notas            422     ValidacionFallida          5         
+materias       GET     /api/materias                           200     -                          393       
+materias       GET     /api/materias/cursos                    200     -                          761       
+materias       GET     /api/materias/cursos/:id                200     -                          3362      
+materias       GET     /api/materias/docentes/:id              200     -                          1087      
+materias       POST    /api/materias                           201     -                          3         
+materias       POST    /api/materias/cursos/:id/liberar-cupo   200     -                          84        
+materias       POST    /api/materias/cursos/:id/reservar-cupo  200     -                          728       
+materias       POST    /api/materias/cursos/:id/reservar-cupo  409     CupoAgotado                566       
+materias       PUT     /api/materias/cursos/:id                200     -                          25        
+
+== q3: Embudo de inscripción (usuarios distintos por user_hash)
+paso                                                usuarios  pct_paso_anterior  pct_del_login
+--------------------------------------------------  --------  -----------------  -------------
+1. login 200                                        287                          100.0        
+2. consulta materias o cursos antes de inscribirse  287       100.0              100.0        
+3. POST /api/inscripciones 201                      224       78.0               78.0         
+
+== q4: Latencia y errores por servicio
+service        peticiones  p50_ms  p95_ms  pct_4xx  pct_5xx
+-------------  ----------  ------  ------  -------  -------
+gateway        8223        22.0    107.0   11.63    0.66   
+materias       7009        12.0    19.0    8.08     0.0    
+estudiantes    3435        9.0     15.0    0.49     0.0    
+inscripciones  3087        24.0    102.0   24.75    1.39   
+auth           1208        66.0    90.0    5.22     0.0    
+
+== q5: Peticiones por hora del día (UTC)
+hora_utc  peticiones_gateway  lineas_todos_los_servicios
+--------  ------------------  --------------------------
+0         74                  179                       
+1         69                  180                       
+2         26                  71                        
+3         49                  101                       
+4         19                  57                        
+5         8                   22                        
+6         14                  35                        
+7         45                  118                       
+8         65                  187                       
+9         112                 286                       
+10        121                 297                       
+11        183                 493                       
+12        292                 823                       
+13        2048                6053                      
+14        770                 2133                      
+15        552                 1523                      
+16        451                 1202                      
+17        368                 1075                      
+18        454                 1269                      
+19        655                 1820                      
+20        726                 1962                      
+21        626                 1750                      
+22        371                 964                       
+23        125                 362                       
+
+== q6: Ranking de error_type
+error_type                 total  en_gateway  servicios                        
+-------------------------  -----  ----------  ---------------------------------
+CupoAgotado                1698   566         gateway,inscripciones,materias   
+InscripcionDuplicada       196    98          gateway,inscripciones            
+EstudianteInactivo         94     47          gateway,inscripciones            
+ValidacionFallida          92     46          estudiantes,gateway,inscripciones
+ServicioNoDisponible       86     43          gateway,inscripciones            
+AccesoDenegado             63     63          gateway                          
+CredencialesInvalidas      63     0           auth                             
+TokenInvalido              49     49          gateway                          
+CursoInactivo              24     12          gateway,inscripciones            
+ModuloNoDisponible         11     11          gateway                          
+FotografiaFormatoInvalido  10     5           estudiantes,gateway              
+RegistroDuplicado          8      4           estudiantes,gateway              
+IdempotencyKeyReutilizada  6      3           gateway,inscripciones            
+
+== q7: Último cupo: POST /api/inscripciones en el gateway por cursoId y minuto
+curso_id  minuto_utc        inscritas_201  cupo_agotado_409
+--------  ----------------  -------------  ----------------
+6         2026-11-16 13:02  4              8               
+5         2026-11-16 13:03  3              4               
+6         2026-11-16 13:03  2              15              
+5         2026-11-16 13:04  0              2               
+6         2026-11-16 13:04  0              9               
+5         2026-11-16 13:05  1              1               
+6         2026-11-16 13:05  0              7               
+5         2026-11-16 13:06  0              6               
+6         2026-11-16 13:06  0              9               
+5         2026-11-16 13:07  0              4               
+6         2026-11-16 13:07  0              6               
+13        2026-11-16 13:08  1              3               
+5         2026-11-16 13:08  0              8               
+6         2026-11-16 13:08  0              15              
+13        2026-11-16 13:09  0              7               
+5         2026-11-16 13:09  0              2               
+6         2026-11-16 13:09  0              11              
+13        2026-11-16 13:10  0              2               
+5         2026-11-16 13:10  0              7               
+6         2026-11-16 13:10  0              12              
+13        2026-11-16 13:11  0              3               
+21        2026-11-16 13:11  1              1               
+5         2026-11-16 13:11  0              7               
+6         2026-11-16 13:11  0              12              
+13        2026-11-16 13:12  0              1               
+21        2026-11-16 13:12  0              1               
+5         2026-11-16 13:12  0              3               
+6         2026-11-16 13:12  0              5               
+5         2026-11-16 13:15  0              1               
+21        2026-11-16 13:24  0              1               
+5         2026-11-16 13:24  0              1               
+5         2026-11-16 13:32  0              1               
+21        2026-11-16 13:35  0              1               
+13        2026-11-16 13:42  0              1               
+21        2026-11-16 14:02  0              1               
+21        2026-11-16 14:04  0              1               
+6         2026-11-16 14:14  0              1               
+13        2026-11-16 14:19  0              1               
+13        2026-11-16 14:21  0              1               
+21        2026-11-16 14:22  0              1               
+
+== q8: Idempotencia: claves con más de una inscripción creada (esperado: 0)
+verificacion                                                          filas
+--------------------------------------------------------------------  -----
+claves con más de una inscripción creada                              0    
+claves con 201 repetido solo por réplicas idempotentes (informativo)  25   
+respuestas 201 que son réplicas (sin reservar cupo; informativo)      25   
+q8 OK: ninguna Idempotency-Key creó más de una inscripción (resultado esperado: 0). Las réplicas se reconocen porque no reservan cupo en Materias en su traza.
+
+== q9: Verificación de privacidad (esperado: 0)
+verificacion                                                                             filas
+---------------------------------------------------------------------------------------  -----
+request_body con password/clave/token/authorization/correo/email/telefono/documento o @  0    
+query con valor sensible sin redactar o @                                                0    
+columna user_id en el lago                                                               0    
+q9 OK: todas las verificaciones dan 0 (resultado esperado: 0). No hay datos sensibles ni columna user_id en el lago.
+
+== q10: Idempotency-Key repetidas y sus resultados (gateway)
+idempotency_key                       veces  estados     error_types                                   usuarios  primero_utc        
+------------------------------------  -----  ----------  --------------------------------------------  --------  -------------------
+f9fa6f21-7fd9-4d50-9c97-ef467dee5016  2      201 -> 201  - -> -                                        1         2026-11-16 08:09:03
+f7f36d70-fb4f-4e50-87df-38986befcad0  2      503 -> 201  ServicioNoDisponible -> -                     1         2026-11-16 11:31:01
+c70eb3d7-044b-4bd2-aee7-3041d90d40b3  2      201 -> 201  - -> -                                        1         2026-11-16 13:00:40
+62274328-9f7d-479e-a4f9-d9b1be989879  2      503 -> 201  ServicioNoDisponible -> -                     1         2026-11-16 13:01:45
+e66e0b79-9dc3-4ea9-8e75-6327b172bd03  2      503 -> 201  ServicioNoDisponible -> -                     1         2026-11-16 13:01:45
+7f7f7b94-c02c-4891-94b3-8c74bcb6e2fd  2      201 -> 201  - -> -                                        1         2026-11-16 13:01:46
+c3f157de-e859-41d7-a7b5-cb1e7a7cfe10  2      503 -> 201  ServicioNoDisponible -> -                     1         2026-11-16 13:02:24
+95ffada2-294c-4ae8-9798-be2ddfa69af3  2      503 -> 201  ServicioNoDisponible -> -                     1         2026-11-16 13:03:13
+a5859b47-ae2a-4106-aebe-f499f18ae5dc  2      201 -> 201  - -> -                                        1         2026-11-16 13:04:40
+80aa421b-c610-439a-9f89-db3332798dcb  2      503 -> 409  ServicioNoDisponible -> InscripcionDuplicada  1         2026-11-16 13:06:23
+715f1b24-5da0-455e-aa26-73201d8e5280  2      503 -> 409  ServicioNoDisponible -> CupoAgotado           1         2026-11-16 13:07:42
+94dab587-e961-42c1-86d8-15e7d2a45692  2      201 -> 201  - -> -                                        1         2026-11-16 13:09:27
+e5b36c63-b919-4455-b02b-f175cdcd1d18  2      503 -> 409  ServicioNoDisponible -> CupoAgotado           1         2026-11-16 13:10:34
+8214cb53-7db4-4f76-af84-75e6fc58a5b8  2      503 -> 201  ServicioNoDisponible -> -                     1         2026-11-16 13:11:46
+94ba0887-96cd-4be1-b851-708b2db2da68  2      503 -> 409  ServicioNoDisponible -> CupoAgotado           1         2026-11-16 14:14:46
+63c298b3-31d3-4591-98fd-c5821338b3f7  2      503 -> 409  ServicioNoDisponible -> CupoAgotado           1         2026-11-16 14:28:00
+6bd3b8b0-d1de-4342-b770-752b8c8aa91d  2      201 -> 201  - -> -                                        1         2026-11-16 16:32:17
+1e580431-71b7-459a-ab2c-c1e3f4cd1b04  2      201 -> 201  - -> -                                        1         2026-11-16 16:38:52
+0305b407-344c-48cc-8f2a-39f24d0be6be  2      201 -> 201  - -> -                                        1         2026-11-16 16:54:29
+ce558fbe-8aa4-4bff-b543-b8157cd92591  2      201 -> 201  - -> -                                        1         2026-11-16 17:19:30
+38ceefd0-30c2-4e27-aae5-b40a14caaf8e  2      503 -> 201  ServicioNoDisponible -> -                     1         2026-11-16 17:33:48
+c4eb0437-b2d4-42cd-b28a-d5a006e8f996  2      201 -> 201  - -> -                                        1         2026-11-16 18:06:47
+b515468c-8635-4742-92f0-ce110ef20b35  2      503 -> 201  ServicioNoDisponible -> -                     1         2026-11-16 18:54:26
+e4d67be1-8d79-40cf-a6af-6c70d601149f  2      201 -> 201  - -> -                                        1         2026-11-16 19:00:46
+efc77448-5c13-4f48-9a5d-793efd7c03ef  2      503 -> 409  ServicioNoDisponible -> InscripcionDuplicada  1         2026-11-16 21:03:42
+889e660e-60fe-4f35-9c79-68263b6ae302  2      201 -> 201  - -> -                                        1         2026-11-16 21:47:39
+d3b107eb-f0d4-4e46-a176-3ba4cdca7bd3  2      503 -> 201  ServicioNoDisponible -> -                     1         2026-11-17 01:00:26
+5cd3280a-875b-4487-b86b-424716190873  2      503 -> 201  ServicioNoDisponible -> -                     1         2026-11-17 12:17:35
+955514ca-a907-40d1-b146-d61bf4f5faed  2      201 -> 201  - -> -                                        1         2026-11-17 12:43:32
+13beb951-a604-4a24-904c-63843f40f886  2      201 -> 201  - -> -                                        1         2026-11-17 13:12:23
+2064e629-c3cd-4e55-8e10-4c533c9894ee  2      201 -> 422  - -> ValidacionFallida                        1         2026-11-17 13:17:00
+ade4372d-b70f-4d66-a886-b5ed25fc1848  2      503 -> 409  ServicioNoDisponible -> CupoAgotado           1         2026-11-17 13:50:43
+86cf7f97-ed1f-40b7-a1d7-dadb1923e71a  2      201 -> 422  - -> IdempotencyKeyReutilizada                1         2026-11-17 16:09:08
+d3b36b08-1949-40ae-af52-7f17dc02dc6b  2      201 -> 422  - -> IdempotencyKeyReutilizada                1         2026-11-17 18:17:03
+4fd1668e-c42f-44b8-be04-db9648036b0b  2      201 -> 201  - -> -                                        1         2026-11-17 18:54:58
+d7e8ee5c-2c1d-459b-8b36-9ed850ec3266  2      201 -> 201  - -> -                                        1         2026-11-17 19:25:51
+ea721f28-bd13-46ae-a3b3-9595021e73e6  2      201 -> 201  - -> -                                        1         2026-11-17 21:32:25
+ea11ad0d-ddd1-497a-bb47-ef61606d9743  2      201 -> 422  - -> IdempotencyKeyReutilizada                1         2026-11-18 06:49:34
+6a7b113e-a861-46f8-9c4a-df2b6684dcfc  2      503 -> 409  ServicioNoDisponible -> InscripcionDuplicada  1         2026-11-18 12:12:35
+d0b92883-31a9-4996-8b52-2e977df529dc  2      503 -> 409  ServicioNoDisponible -> CupoAgotado           1         2026-11-18 12:48:46
+7c5e1b1b-0a40-4aa8-b392-1f8b41fce7ef  2      503 -> 201  ServicioNoDisponible -> -                     1         2026-11-18 13:10:24
+34b9d432-c0b6-4c56-a40b-d5d17e9025c9  2      201 -> 201  - -> -                                        1         2026-11-18 13:10:29
+a37ae59d-671a-41b6-a200-101c107e642d  2      201 -> 201  - -> -                                        1         2026-11-18 13:40:10
+1a6d0b94-ae56-439f-9e68-49282327d4ef  2      201 -> 201  - -> -                                        1         2026-11-18 13:54:06
+49687d61-8cb6-41df-9622-fe1b322af111  2      201 -> 201  - -> -                                        1         2026-11-18 13:58:45
+09ef5d0d-526e-4576-853f-59eca339d92b  2      201 -> 201  - -> -                                        1         2026-11-18 14:39:41
+a6fe4802-b8f5-4b6a-b610-52437f7cc58d  2      201 -> 201  - -> -                                        1         2026-11-18 14:55:39
+5e42b87f-c5aa-4fad-8ce1-8e45a3166ced  2      503 -> 409  ServicioNoDisponible -> CupoAgotado           1         2026-11-18 15:11:52
+af028ad0-2c9b-48e7-947f-c3fb2676aa32  2      503 -> 409  ServicioNoDisponible -> CupoAgotado           1         2026-11-18 18:13:03
+8e6470aa-afbc-4e7f-8941-33431d484e88  2      503 -> 201  ServicioNoDisponible -> -                     1         2026-11-18 18:19:04
+a32e9e0b-eadd-4864-8755-d35ace0d445c  2      201 -> 422  - -> ValidacionFallida                        1         2026-11-18 19:18:42
+33f109d0-08a6-4908-9c52-872f567a58e8  2      201 -> 201  - -> -                                        1         2026-11-18 19:41:08
+ca5c3fa8-1e9d-4924-bb28-1443fde97215  2      503 -> 409  ServicioNoDisponible -> CupoAgotado           1         2026-11-18 20:12:48
+93631ffd-25be-42d1-ab27-e8e8125ad6f8  2      503 -> 409  ServicioNoDisponible -> CupoAgotado           1         2026-11-18 20:17:13
+82ffac23-71b7-44ec-903b-8efcc0065139  2      201 -> 201  - -> -                                        1         2026-11-18 22:31:25
+
+$ python upload.py --root datalake --cloud local --bucket ./bucket_simulado
+Subida de datalake\lake a local:./bucket_simulado/
+  SUBIR  datalake/lake/year=2026/month=11/day=16/service=auth/part-compact-ee440d924409.parquet -> local:./bucket_simulado/year=2026/month=11/day=16/service=auth/part-compact-ee440d924409.parquet
+  SUBIR  datalake/lake/year=2026/month=11/day=16/service=estudiantes/part-compact-a0ec92b074ae.parquet -> local:./bucket_simulado/year=2026/month=11/day=16/service=estudiantes/part-compact-a0ec92b074ae.parquet
+  SUBIR  datalake/lake/year=2026/month=11/day=16/service=gateway/part-compact-eae8b7dd3e3f.parquet -> local:./bucket_simulado/year=2026/month=11/day=16/service=gateway/part-compact-eae8b7dd3e3f.parquet
+  SUBIR  datalake/lake/year=2026/month=11/day=16/service=inscripciones/part-compact-f084ba545f70.parquet -> local:./bucket_simulado/year=2026/month=11/day=16/service=inscripciones/part-compact-f084ba545f70.parquet
+  SUBIR  datalake/lake/year=2026/month=11/day=16/service=materias/part-compact-71e30d6a4151.parquet -> local:./bucket_simulado/year=2026/month=11/day=16/service=materias/part-compact-71e30d6a4151.parquet
+  SUBIR  datalake/lake/year=2026/month=11/day=17/service=auth/part-compact-fd94debc88f9.parquet -> local:./bucket_simulado/year=2026/month=11/day=17/service=auth/part-compact-fd94debc88f9.parquet
+  SUBIR  datalake/lake/year=2026/month=11/day=17/service=estudiantes/part-compact-2e300e8980ba.parquet -> local:./bucket_simulado/year=2026/month=11/day=17/service=estudiantes/part-compact-2e300e8980ba.parquet
+  SUBIR  datalake/lake/year=2026/month=11/day=17/service=gateway/part-compact-34f59def2717.parquet -> local:./bucket_simulado/year=2026/month=11/day=17/service=gateway/part-compact-34f59def2717.parquet
+  SUBIR  datalake/lake/year=2026/month=11/day=17/service=inscripciones/part-compact-bafc4dfcde1c.parquet -> local:./bucket_simulado/year=2026/month=11/day=17/service=inscripciones/part-compact-bafc4dfcde1c.parquet
+  SUBIR  datalake/lake/year=2026/month=11/day=17/service=materias/part-compact-2e894fe2703f.parquet -> local:./bucket_simulado/year=2026/month=11/day=17/service=materias/part-compact-2e894fe2703f.parquet
+  SUBIR  datalake/lake/year=2026/month=11/day=18/service=auth/part-compact-5483b731d295.parquet -> local:./bucket_simulado/year=2026/month=11/day=18/service=auth/part-compact-5483b731d295.parquet
+  SUBIR  datalake/lake/year=2026/month=11/day=18/service=estudiantes/part-compact-d830ab2262f3.parquet -> local:./bucket_simulado/year=2026/month=11/day=18/service=estudiantes/part-compact-d830ab2262f3.parquet
+  SUBIR  datalake/lake/year=2026/month=11/day=18/service=gateway/part-compact-316b3b0c4d76.parquet -> local:./bucket_simulado/year=2026/month=11/day=18/service=gateway/part-compact-316b3b0c4d76.parquet
+  SUBIR  datalake/lake/year=2026/month=11/day=18/service=inscripciones/part-compact-cd693de6fb1f.parquet -> local:./bucket_simulado/year=2026/month=11/day=18/service=inscripciones/part-compact-cd693de6fb1f.parquet
+  SUBIR  datalake/lake/year=2026/month=11/day=18/service=materias/part-compact-9e9e27929544.parquet -> local:./bucket_simulado/year=2026/month=11/day=18/service=materias/part-compact-9e9e27929544.parquet
+  subidos: 15  sin cambios: 0  borrados: 0
+
+$ python retention.py --root datalake --days 1 --today 2026-11-18
+borraría datalake/lake/year=2026/month=11/day=16
+1 carpetas fuera de retención (antes de 2026-11-17).
+Simulación: use --apply para borrar de verdad.
+

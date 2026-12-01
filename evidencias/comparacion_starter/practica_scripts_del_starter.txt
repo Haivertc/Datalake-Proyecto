@@ -1,0 +1,137 @@
+$ python generate_requests.py --root datalake --start 2026-11-16 --days 3 --seed 7
+Registros: 26,985 en 432 archivos | sucios inyectados: 95 | destino: datalake/raw
+[exit 0]
+
+$ python collector.py --root datalake --chunk-rows 300 --keep-processed
+Lote 750ff1dd: 26,890 filas válidas, 95 en cuarentena, 90 micro-lotes.
+Motivos de cuarentena: {'falta_ts': 55, 'json_invalido': 40}
+[exit 0]
+
+$ python report.py --root datalake
+Zona                      Archivos        Tamaño   Medio/archivo
+raw+processed (JSONL)          432        9.3 MB         22.0 KB
+lake (Parquet)                 107        1.3 MB         12.2 KB
+quarantine                       1       42.0 KB         42.0 KB
+
+Parquet ocupa 14% del JSONL original (≈ 7.3× menos).
+[exit 0]
+
+$ python compact.py --root datalake --today 2026-11-19
+Carpetas: 15 | compactadas: 15 | omitidas (hoy): 0 | archivos 107 -> 15
+[exit 0]
+
+$ python report.py --root datalake
+Zona                      Archivos        Tamaño   Medio/archivo
+raw+processed (JSONL)          432        9.3 MB         22.0 KB
+lake (Parquet)                  15      664.6 KB         44.3 KB
+quarantine                       1       42.0 KB         42.0 KB
+
+Parquet ocupa 7% del JSONL original (≈ 14.3× menos).
+[exit 0]
+
+$ python queries.py --root datalake
+
+== Q1 · Rutas más usadas en el Gateway  (940 ms)
+method                         route  peticiones  usuarios
+  POST               /api/auth/login        4485       300
+   GET                 /api/materias        4121       300
+   GET /api/estudiantes/{id}/detalle        2406       300
+  POST            /api/inscripciones        1403       297
+  POST    /api/estudiantes/{id}/foto         172       134
+
+== Q2 · Tráfico por hora del día (hora UTC)  (9 ms)
+ hora_utc  peticiones
+        0         104
+        1         106
+        2         100
+        3          98
+        4          93
+        5         182
+        6         341
+        7         822
+        8        1160
+        9        1180
+       10        1117
+       11         868
+       12         543
+       13         817
+       14        1040
+       15        1182
+       16        1019
+       17         673
+       18         399
+       19         223
+       20         192
+       21         171
+       22          81
+       23          76
+
+== Q3 · Embudo: usuarios distintos que llegan a cada paso (Gateway)  (23 ms)
+ paso1_login_ok  paso2_ve_materias  paso3_ve_detalle  paso4_inscribe
+            300                300               300             294
+
+== Q4 · Latencia p50 / p95 por ruta (sin errores 5xx)  (10 ms)
+                        route    n  p50_ms  p95_ms
+              /api/auth/login 4485   114.0   151.0
+                /api/materias 4105    17.0   115.0
+/api/estudiantes/{id}/detalle 2406   139.0   186.0
+           /api/inscripciones 1403   154.0   210.0
+   /api/estudiantes/{id}/foto  172   394.0   577.0
+
+== Q5 · Errores 5xx por día, hora y servicio (¿hubo incidentes?)  (22 ms)
+     fecha  hora_utc  service  errores
+2026-11-17        14  gateway       16
+2026-11-17        14 materias       16
+
+== Q6 · Aciertos de caché en /api/materias  (12 ms)
+     fecha  hit  miss  hit_pct
+2026-11-16  985   389     71.7
+2026-11-17  982   397     71.2
+2026-11-18  973   395     71.1
+
+== Q7 · CONSISTENCIA · resultados de POST /api/inscripciones por curso (¿último cupo?)  (14 ms)
+ curso_id  intentos  creadas  cupo_agotado  estudiante_no_existe  reintentos_idempotentes
+        7        21        1            19                     0                        1
+       34        53       39             9                     5                        0
+       40        39       29             8                     2                        0
+       15        27       20             7                     0                        0
+        8        44       35             6                     3                        0
+
+== Q8 · CONSISTENCIA · ¿alguna clave de idempotencia con más de una inscripción creada? (debe dar 0)  (10 ms)
+ claves_duplicadas
+                 0
+
+== Q9 · Verificación de privacidad: cuerpos con contraseña, correo o token (debe dar 0)  (12 ms)
+ cuerpos_con_datos_sensibles
+                           0
+
+== Poda de carpetas (partition pruning)
+Todo el datalake        :     32 errores 5xx | 15 archivos | 13 ms
+día 17 + materias       :     16 errores 5xx | 1 archivo(s) | 11 ms
+[exit 0]
+
+$ python upload.py --root datalake --cloud local --bucket ./bucket_simulado
+subiendo year=2026/month=11/day=18/service=auth/part-compact-eabe63.parquet
+subiendo year=2026/month=11/day=18/service=estudiantes/part-compact-12180a.parquet
+subiendo year=2026/month=11/day=18/service=gateway/part-compact-cea091.parquet
+subiendo year=2026/month=11/day=18/service=inscripciones/part-compact-d10502.parquet
+subiendo year=2026/month=11/day=18/service=materias/part-compact-be0111.parquet
+subiendo year=2026/month=11/day=17/service=auth/part-compact-123cbc.parquet
+subiendo year=2026/month=11/day=17/service=estudiantes/part-compact-28d834.parquet
+subiendo year=2026/month=11/day=17/service=gateway/part-compact-ffa0e1.parquet
+subiendo year=2026/month=11/day=17/service=inscripciones/part-compact-bdfbfa.parquet
+subiendo year=2026/month=11/day=17/service=materias/part-compact-aaccc5.parquet
+subiendo year=2026/month=11/day=16/service=auth/part-compact-2aef3c.parquet
+subiendo year=2026/month=11/day=16/service=estudiantes/part-compact-dbb75a.parquet
+subiendo year=2026/month=11/day=16/service=gateway/part-compact-56548f.parquet
+subiendo year=2026/month=11/day=16/service=inscripciones/part-compact-750dd7.parquet
+subiendo year=2026/month=11/day=16/service=materias/part-compact-85e781.parquet
+Local: 15 archivos | ya estaban: 0 | subidos: 15 | borrados: 0
+[exit 0]
+
+$ python retention.py --root datalake --days 1 --today 2026-11-18
+borraría datalake\lake\year=2026\month=11\day=16
+1 carpetas fuera de retención (antes de 2026-11-17).
+Simulación: use --apply para borrar de verdad.
+[exit 0]
+

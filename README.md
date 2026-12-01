@@ -73,8 +73,10 @@ Las guías del profesor están en `docs/`:
 | `collector.py` | RAW → Parquet |
 | `compact.py` | Une los archivos pequeños de cada partición |
 | `report.py` | Archivos, filas y tamaños por partición |
-| `upload.py` | Sube `lake/` a S3 |
+| `upload.py` | Sube `lake/` a S3 (o a una carpeta con `--cloud local`) |
 | `queries.py` | Consultas DuckDB |
+| `retention.py` | Retención local: simula (o con `--apply` aplica) el borrado de días viejos, con la interfaz del starter |
+| `fetch_cloudwatch.py` | Baja de CloudWatch Logs las líneas nuevas a `raw/` (punto de control por grupo) |
 | `generate_requests.py` | RAW de ejemplo con trazas realistas (base del simulador) |
 | `generate_semestre.py` | Simulador del semestre (paso 7): seis meses, unos 3000 estudiantes, picos de inscripción. Supuestos en [SUPUESTOS.md](SUPUESTOS.md) |
 | `analisis_semestre.py` | Verifica los picos y las épocas sobre el lago simulado |
@@ -135,9 +137,10 @@ python collector.py --root datalake --purge-quarantine-days 30
   (un `user_id` numérico se acepta y se pasa a texto). `request_body` debe ser
   un objeto, un marcador conocido o null. Lo que no cumple va a
   `quarantine/<raw>-<hash>.jsonl` con `source_file`, `line_no`, `reason` y la
-  línea original. Al empezar, el colector borra los archivos de cuarentena con
-  más de `--purge-quarantine-days` días (por defecto 7; `0` desactiva la purga),
-  porque la línea original puede traer datos personales.
+  línea **limpia**, como `scrub_line` del starter: contraseñas, claves, tokens,
+  documentos, correos y JWT redactados, y recortada a 2000 caracteres. Al
+  empezar, el colector borra los archivos de cuarentena con más de
+  `--purge-quarantine-days` días (por defecto 7; `0` desactiva la purga).
 - **route**: los segmentos de 24 hex (ObjectId), numéricos o UUID pasan a `:id`.
   Además se quitan la query y las barras repetidas o finales, y todo queda en
   minúsculas.
@@ -148,8 +151,13 @@ python collector.py --root datalake --purge-quarantine-days 30
   llave prohibida (`?nombre=`, `?ciudad=`, `?correo=`...) y cualquier valor con
   forma de correo pasan a `<redactado>`.
 - **Usuario**: `user_hash = sha256(DLK_HASH_SALT + user_id)[:16]`. El `user_id`
-  original no se guarda. Si falta `DLK_HASH_SALT`, se avisa por stderr y se usa
-  una sal fija de desarrollo.
+  original no se guarda. `LOG_SALT`, el nombre que usa el starter, se acepta
+  como alias; si están las dos, manda `DLK_HASH_SALT`. Si no hay ninguna, se
+  avisa por stderr y se usa una sal fija de desarrollo.
+- **Ids de negocio**: `estudiante_id` y `curso_id` (texto) salen primero del
+  cuerpo (`estudianteId`, `cursoId`), luego de la ruta (`/api/estudiantes/<id>`,
+  `/api/materias/cursos/<id>`, `/api/cursos/<id>`) y por último de la query. Solo
+  se aceptan valores con forma de id (24 hex, numérico o UUID).
 - **Escritura**: esquema fijo (abajo). Partición por `year/month/day` (tomados
   del `ts`, en UTC) y `service`, zstd, filas ordenadas por `ts`. Cada RAW se
   procesa por separado y sus filas de cada partición se parten en bloques de
@@ -171,7 +179,8 @@ python collector.py --root datalake --purge-quarantine-days 30
 | path | string | | body_kind | string |
 | route | string | | request_body | string (JSON) |
 | query | string | | status | int16 |
-| latency_ms | int64 | | | |
+| latency_ms | int64 | | estudiante_id | string |
+| curso_id | string | | | |
 
 `year`, `month`, `day` y `service` **no** se guardan dentro del archivo: salen de
 la ruta de la partición (hive). Así ni DuckDB ni Athena ven la columna dos veces.
@@ -222,8 +231,40 @@ python upload.py --root datalake_sim --cloud aws --bucket logs-datalake --prefix
   No toca prefijos de particiones que no están en el disco.
 - `--dry-run` muestra qué subiría o borraría. Sin credenciales, lista todo lo
   que subiría y avisa que `--prune` necesita credenciales para listar el bucket.
+- `--cloud local --bucket ./bucket_simulado`: una carpeta hace de bucket, para
+  practicar sin nube (como en el starter).
 - `--cloud azure|gcp|ibm`: la opción se acepta, pero responde "no implementado"
   (código de salida 2).
+
+### retention.py
+
+```bash
+python retention.py --root datalake --days 1 --today 2026-11-18   # simula
+python retention.py --root datalake --days 30 --apply             # borra
+```
+
+Tiene la misma interfaz que el retention.py del starter. Muestra (o con
+`--apply` borra) las carpetas `year=/month=/day=` de `lake/` anteriores a
+`--today` menos `--days`, y también las de mes y año que queden vacías. En el
+bucket, la retención real se configura con una regla de ciclo de vida.
+
+### fetch_cloudwatch.py
+
+```bash
+python fetch_cloudwatch.py --root datalake_nube --dry-run     # cuenta lo nuevo
+python fetch_cloudwatch.py --root datalake_nube               # lo baja a raw/
+python collector.py --root datalake_nube
+```
+
+Los módulos corren en ECS con el driver awslogs, que deja su stdout en
+`/ecs/<servicio>`. El script descubre esos grupos (o recibe `--log-group`) y
+baja solo los eventos posteriores al punto de control guardado en
+`<root>/cloudwatch_state.json`. Por defecto baja solo las líneas con `DLK`; con
+`--todo` baja todas. Escribe `raw/cw-<grupo>-AAAAMMDD-HH-<corrida>.jsonl` y
+mueve el punto de control solo después de escribir.
+
+Las credenciales van solo por variables de entorno, como en `upload.py`.
+Necesita los permisos `logs:FilterLogEvents` y `logs:DescribeLogGroups`.
 
 ### queries.py
 
@@ -247,8 +288,9 @@ Usa DuckDB sobre `lake/` con `hive_partitioning=true` y `SET TimeZone='UTC'`.
 | q5 | Peticiones por hora del día (UTC): en el gateway y líneas de todos los servicios |
 | q6 | Ranking de error_type (total, en el gateway y servicios donde aparece) |
 | q7 | Último cupo: por `cursoId` (del request_body) y minuto, `POST /api/inscripciones` 201 frente a 409 `CupoAgotado` en el gateway (minutos con al menos un 409) |
-| q8 | Idempotency-Key repetidas en el gateway, con la secuencia de estados y error_type |
+| q8 | Idempotencia, como el q8 del starter: claves con **más de una inscripción creada**. **Esperado: 0.** Las réplicas no cuentan: una creación real reserva cupo en Materias en su misma traza, y la réplica no (o trae `error_type = 'IdempotentReplay'`). Ver `docs/COMPARACION_STARTER.md` |
 | q9 | Privacidad: filas cuyo request_body contenga password, clave, token, authorization, correo, email, telefono, documento o `@`; filas cuya query tenga un valor sensible sin redactar; columna `user_id` en el lago. **Esperado: 0.** Lo dice explícitamente y, si falla, sale con código 1 |
+| q10 | Idempotency-Key repetidas en el gateway, con la secuencia de estados y error_type (era la q8 anterior) |
 
 `--trace ID` lista todas las líneas de ese trace_id ordenadas por ts (ts,
 service, method, route, status, latency_ms, error_type).
@@ -560,9 +602,11 @@ reconstruyendo una inscripción en 4 servicios.
 - **Un RAW que crece después de procesado** (un servicio que se reinicia y
   escribe en la misma hora) llega con otro tamaño, otro hash y archivos nuevos:
   solo trae las líneas nuevas, porque el RAW anterior ya se borró.
-- **Cuarentena**: guarda la línea original para poder diagnosticarla, y esa
-  línea puede traer datos personales. Por eso `upload.py` nunca la sube y el
+- **Cuarentena**: guarda la línea limpia (sin contraseñas, tokens, correos ni
+  JWT) y recortada a 2000 caracteres. Aun así, `upload.py` nunca la sube y el
   colector la purga a los `--purge-quarantine-days` días.
+- **Starter del profesor**: la comparación script por script y las diferencias
+  de esquema están en `docs/COMPARACION_STARTER.md`.
 - **path**: se conserva junto a `route`. Solo contiene ids (ObjectId o
   numéricos), no datos personales.
 - **Memoria**: el colector tiene en memoria un RAW a la vez (un archivo por
